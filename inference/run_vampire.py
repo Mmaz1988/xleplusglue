@@ -44,6 +44,10 @@ class VampireCancelled(Exception):
     pass
 
 
+def _safe_path_part(name) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", str(name)) or "_"
+
+
 def _make_vampire_tmp_root(session_key: str, turn_index: int = None) -> str:
     """Builds this call's scratch/debug-output directory.
 
@@ -217,20 +221,27 @@ def _retry_undecided_with_casc(results, files, max_duration, output_folder):
     arg1(E,X))) tried sizes 1..169 in 300 s, where without it fmb stops after size 3; the
     logic needs no infinite domain, fmb's bound detection just finds no bound (2026-11-04).
     Each check fmb left undecided is run again with casc; its result, and its proof file's
-    summary block, are casc's. `files`: each check file's generated content by file name."""
-    undecided = [result.get("Filename") for result in results if _undecided(result)]
+    summary block, are casc's. `files`: each check file's generated content by file name.
+
+    The retry folder holds only this call's undecided checks: massacer runs every .p file in
+    it, and with VAMPIRE_KEEP_TPTP files of an earlier run stay on disk. Those used to be run
+    and taken over by file name, so an item got another item's verdicts (basic-short n10,
+    "Butch is crazy.", judged against "All boxers are slow.", 2026-11-07)."""
+    undecided = {result.get("Filename") for result in results if _undecided(result)}
     if not undecided:
         return results
     logger.info("fmb left %d of %d checks undecided; retrying them with casc", len(undecided), len(results))
     retry_folder = output_folder.rstrip("/") + "-casc"
-    os.makedirs(retry_folder, exist_ok=True)
+    shutil.rmtree(retry_folder, ignore_errors=True)
+    os.makedirs(retry_folder)
     for filename in undecided:
         with open(os.path.join(retry_folder, filename), "w") as file:
             file.write(files[filename])
     retried = {result.get("Filename"): result
                for result in massacer(retry_folder, mode=CASC, timeout=max_duration, vampire_path="bin")}
     _ensure_not_cancelled(None)
-    return [retried.get(result.get("Filename"), result) for result in results]
+    return [retried.get(result.get("Filename"), result) if result.get("Filename") in undecided else result
+            for result in results]
 
 
 def _request_axioms(axioms, grammar_axioms, logic_type, prolog_translations):
@@ -577,12 +588,16 @@ def _single_vampire_request(request, session_key):
 
 
 def _run_tptp_item(nli_item, axioms, logic_type, vampire_mode,
-                   max_duration, tmp_root, session_key, fallback, on_branch=None):
+                   max_duration, tmp_root, session_key, fallback, on_branch=None, item_id=None):
+    """Runs an item's check bundles, each in its own folder tmp_root/tptp/<item>/<bundle>: the
+    items of one batch share tmp_root, and a folder shared across items mixes their files."""
     checks = []
     branch_index = 0
+    item_root = os.path.join(tmp_root, "tptp", _safe_path_part(item_id)) if item_id is not None \
+        else os.path.join(tmp_root, "tptp")
     for tptp_bundle in _item_value(nli_item, "tptp_checks", []):
         _ensure_not_cancelled(session_key)
-        branch_root = os.path.join(tmp_root, "tptp", str(branch_index))
+        branch_root = os.path.join(item_root, str(branch_index))
         tptp_checks = _item_value(tptp_bundle, "checks", tptp_bundle)
         proof_files, results = run_tptp_vampire_batch(
             tptp_checks, axioms, logic_type, vampire_mode,
@@ -708,7 +723,8 @@ def _multiple_vampire_request(request, session_key, run_id):
                     tmp_root,
                     session_key,
                     fallback,
-                    on_branch=_on_branch)
+                    on_branch=_on_branch,
+                    item_id=id)
                 complete_item(id, item_started_at)
                 snapshot_progress("running", id)
                 continue
