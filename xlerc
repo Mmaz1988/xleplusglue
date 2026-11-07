@@ -62,7 +62,7 @@ source $defaultGlueTCL
 #detailed output
 set solutionOnly 0
 
-# choose prover  (0: HEPPLE, 1: LEV, 2: LEV-altered, 3: Multistage proving)
+# choose prover  (0: HEPPLE, 1: LEV, including multistage proving: nested braces in the premises are stages; 2: same as 1, kept for old settings)
 set prover 1
 
 # activate semantic parser (0: no parsing / 1: semantic Parsing / 2: Prolog)
