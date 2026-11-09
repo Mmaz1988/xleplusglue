@@ -101,7 +101,7 @@ proc create-glue-menus {} {
 
 proc fswindow-to-premises {displaywindow window displaymode position} {
 
-    global defaultTmpDir prover semParser \
+    global defaultTmpDir prover multistage semParser \
     transferDebug processDRT solutionOnly \
     mcEncoding outputfont fontsize \
     transferRuleFile transfer \
@@ -156,7 +156,9 @@ proc fswindow-to-premises {displaywindow window displaymode position} {
     lappend fs2glue java
     lappend fs2glue -jar
     lappend fs2glue $ligerpath
-    if {$prover == 3} {
+    # Staged meaning constructors: LiGER builds the stage braces from the c-structure. Only
+    # LiGER needs the flag; GSWB's LEV prover proves staged and unstaged input alike.
+    if {[info exists multistage] && $multistage == 1} {
     lappend fs2glue "-multi"
     }
 
@@ -191,14 +193,11 @@ set gswbpath "jars/gswb.jar"
 # Constructing the base command
 set gswb [list java -jar $gswbpath -i $outputPath -o $gswbfile]
 
-if {$prover == 0} {
-    lappend gswb "-pr" "0"
-} elseif {$prover == 1} {
-    lappend gswb "-pr" "1"
-} elseif {$prover == 2} {
-    lappend gswb "-pr" "2"
-} elseif {$prover == 3} {
-    lappend gswb "-pr" "3"
+if {$prover == 0 || $prover == 1} {
+    lappend gswb "-pr" $prover
+} else {
+    # GSWB has two provers; multistage is the separate `multistage` flag (xlerc).
+    error "xlerc: prover $prover is not a GSWB prover (0: HEPPLE, 1: LEV); for staged proving set multistage 1"
 }
 
 # Add conditional arguments

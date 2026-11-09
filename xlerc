@@ -62,8 +62,12 @@ source $defaultGlueTCL
 #detailed output
 set solutionOnly 0
 
-# choose prover  (0: HEPPLE, 1: LEV, including multistage proving: nested braces in the premises are stages; 2: same as 1, kept for old settings)
+# choose prover  (0: HEPPLE, 1: LEV)
 set prover 1
+
+# multistage proving (1/0): LiGER emits the meaning constructors in stages (nested braces,
+# from the c-structure); LEV proves them stage by stage. Formerly prover 3.
+set multistage 0
 
 # activate semantic parser (0: no parsing / 1: semantic Parsing / 2: Prolog)
 set semParser 2
