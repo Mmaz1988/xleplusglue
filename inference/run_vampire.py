@@ -656,6 +656,26 @@ def _multiple_vampire_request(request, session_key, run_id):
     # name the slowest and fastest item of a run.
     item_timings_ms = {}
 
+    persisted_item_ids = set()
+
+    def persist_item(item_id):
+        """Saves an item's checks to last_session, once. A run that stops mid-item saves
+        the branches it has (persist_unfinished_items)."""
+        checks = inference_results.get(item_id)
+        if not checks:
+            return
+        persisted_item_ids.add(item_id)
+        try:
+            merge_and_save_last_session(
+                session_key, {"results": {item_id: [item.dict() for item in checks]}})
+        except Exception:
+            logger.warning("Unable to persist last_session to Redis CRUD service", exc_info=True)
+
+    def persist_unfinished_items():
+        for item_id in list(inference_results):
+            if item_id not in persisted_item_ids:
+                persist_item(item_id)
+
     def complete_item(item_id, item_started_at):
         completed_item_ids.append(item_id)
         item_timings_ms[item_id] = int((time.monotonic() - item_started_at) * 1000)
@@ -704,15 +724,12 @@ def _multiple_vampire_request(request, session_key, run_id):
             # every already-completed item's progress) on `premises[0]` of an empty list.
             if _item_value(nli_item, "tptp_checks", None) is not None:
                 def _on_branch(checks_so_far, item_id=id):
+                    # Progress per branch; results are saved once per item (persist_item):
+                    # each save rewrites the whole last_session, and per branch that was
+                    # 1569 rewrites of 25 MB in one lilt-bank run, enough to get Redis
+                    # OOM-killed (2026-11-09).
                     inference_results[item_id] = checks_so_far
                     snapshot_progress("running", item_id)
-                    try:
-                        merge_and_save_last_session(
-                            session_key,
-                            {"results": {item_id: [item.dict() for item in checks_so_far]}},
-                        )
-                    except Exception:
-                        logger.warning("Unable to persist last_session to Redis CRUD service", exc_info=True)
 
                 inference_results[id] = _run_tptp_item(
                     nli_item,
@@ -725,6 +742,7 @@ def _multiple_vampire_request(request, session_key, run_id):
                     fallback,
                     on_branch=_on_branch,
                     item_id=id)
+                persist_item(id)
                 complete_item(id, item_started_at)
                 snapshot_progress("running", id)
                 continue
@@ -825,17 +843,10 @@ def _multiple_vampire_request(request, session_key, run_id):
 
                             inference_checks.append(check)
                             inference_results[id] = inference_checks
-                            try:
-                                merge_and_save_last_session(
-                                    session_key,
-                                    {"results": {id: [item.dict() for item in inference_checks]}},
-                                )
-                            except Exception:
-                                logger.warning("Unable to persist last_session to Redis CRUD service", exc_info=True)
-
                             snapshot_progress("running", id)
 
             inference_results[id] = inference_checks
+            persist_item(id)
             complete_item(id, item_started_at)
             snapshot_progress("running", id)
 
@@ -847,6 +858,7 @@ def _multiple_vampire_request(request, session_key, run_id):
                     time.monotonic() - started_at)
         return {"status": "ok", "runId": run_id}
     except VampireCancelled:
+        persist_unfinished_items()
         snapshot_progress("cancelled")
         logger.info("Vampire request %s cancelled after %d items, %d check bundles, %.1fs",
                     session_key, len(inference_results),
@@ -863,6 +875,7 @@ def _multiple_vampire_request(request, session_key, run_id):
         # (a Redis timeout under concurrent load) visible only in this service's log.
         logger.error("Vampire request %s failed after %d items", session_key,
                      len(completed_item_ids), exc_info=True)
+        persist_unfinished_items()
         try:
             _update_vampire_progress(
                 session_key,

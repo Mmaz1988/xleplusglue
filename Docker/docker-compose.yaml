@@ -22,7 +22,13 @@ services:
     # 2g was exceeded on 2026-11-03 (OOMKilled): a 243 MB session (a long discourse's
     # 65k readings) parsed by the API on every patch, while a background save forked.
     # Sessions are now stored per document, so a patch parses only what it changes.
-    mem_limit: 4g
+    # 4g was exceeded on 2026-11-09 (redis-server OOMKilled): 2.6 GB of data (several
+    # lilt-bank copies) plus the API at ~1.9 GB. The VM has 16 GB since; redis-server's
+    # own maxmemory (redis-init.sh) stays below this so writes fail before a kill.
+    mem_limit: 8g
+    # redis-init.sh exits when redis-server or the API dies; restart instead of staying
+    # half up.
+    restart: unless-stopped
 
   liger:
     build:

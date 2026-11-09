@@ -1115,4 +1115,6 @@ def merge_last_session(session_key, payload, client=None):
     merged_payload["results"] = merged_results
     final_payload = _prepare_last_session_payload(merged_payload)
     client.set(session_key, json.dumps(final_payload))
-    return {"status": "ok", "session": final_payload, "summary": final_payload.get("_summary", {})}
+    # No session echoed back: the caller (Vampire, once per item) has no use for it, and
+    # serialising a 25 MB session per call was a large part of the API's memory peaks.
+    return {"status": "ok", "summary": final_payload.get("_summary", {})}

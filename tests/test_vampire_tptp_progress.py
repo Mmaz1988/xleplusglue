@@ -1,5 +1,7 @@
 """The TPTP/LFGxDRT batch branch of `_multiple_vampire_request` must persist `last_session`
-and snapshot progress per branch, the same way the legacy Prolog/DRS branch already does.
+once per item (and an unfinished item's branches when the run stops) and snapshot progress
+per branch. Saving per branch rewrote the whole last_session each time and got Redis
+OOM-killed on a lilt-bank run (2026-11-09).
 
 Before this fix, `run_vampire.py:584-594`'s TPTP branch called `_run_tptp_item(...)`,
 snapshotted progress, and `continue`d without ever calling `merge_and_save_last_session` --
@@ -109,8 +111,8 @@ def test_tptp_branch_persists_last_session_and_snapshots_progress():
         result = run_vampire._multiple_vampire_request(request, "test-tptp-session", "run-1")
 
     check(result == {"status": "ok", "runId": "run-1"}, "the request still reports ok")
-    check(len(saved_sessions) == 2,
-          "merge_and_save_last_session is called once per TPTP branch, not left unwritten")
+    check(len(saved_sessions) == 1,
+          "merge_and_save_last_session is called once per item (not per branch, not never)")
 
     last_key, last_payload = saved_sessions[-1]
     check(last_key == "test-tptp-session", "persisted under the request's own session key")
@@ -207,6 +209,44 @@ def test_item_with_empty_tptp_checks_does_not_crash_the_batch():
     check(result == {"status": "ok", "runId": "run-1"}, "the batch completes instead of raising an IndexError")
     saved_item_ids = {key for _, payload in saved_sessions for key in payload["results"]}
     check("item-ok" in saved_item_ids, "the normal item still persists its result")
+
+
+def test_a_cancelled_run_saves_the_branches_of_its_unfinished_item():
+    """Results are saved once per item; a run cancelled mid-item must still save the
+    branches that item finished, as the per-branch saves used to (2026-11-09)."""
+    saved_sessions = []
+    batches = []
+
+    def fake_merge_and_save_last_session(session_key, payload):
+        saved_sessions.append(payload)
+        return {"status": "ok"}
+
+    def fake_batch(*args, **kwargs):
+        batches.append(1)
+        if len(batches) == 2:
+            raise run_vampire.VampireCancelled()
+        return _fake_run_tptp_vampire_batch(*args, **kwargs)
+
+    bundle = {"checks": {"info_pos_check": {"tptp": "$true"}}, "assignment_id": "a1"}
+    request = VampireMultipleRequest(
+        nli_items={"item-1": {"tptp_checks": [bundle, dict(bundle, assignment_id="a2")]}},
+        vampire_preferences={"logic_type": 0, "model_building": False, "max_duration": 5},
+        session_key="test-cancel-session",
+    )
+    with _Patches(
+        run_tptp_vampire_batch=fake_batch,
+        discourse_checks=_fake_discourse_checks,
+        generate_svg_glyph=_fake_generate_svg_glyph,
+        merge_and_save_last_session=fake_merge_and_save_last_session,
+        load_vampire_progress=lambda key: {"cancelRequested": False, "state": "running"},
+        save_vampire_progress=lambda key, payload: payload,
+    ):
+        result = run_vampire._multiple_vampire_request(request, "test-cancel-session", "run-1")
+
+    check(result["status"] == "cancelled", "the run reports cancelled")
+    check(len(saved_sessions) == 1, "the unfinished item is saved once")
+    saved = saved_sessions[0]["results"]["item-1"]
+    check([c["assignment_id"] for c in saved] == ["a1"], "with the branch it finished")
 
 
 def test_empty_batch_is_rejected_by_the_endpoint():
