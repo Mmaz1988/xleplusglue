@@ -1,5 +1,6 @@
 import copy
 import json
+import logging
 import os
 import re
 import threading
@@ -7,6 +8,8 @@ import uuid
 from datetime import datetime, timezone
 
 import redis
+
+logger = logging.getLogger(__name__)
 
 
 ANALYSIS_DOCUMENT_TTL_SECONDS = int(os.getenv("ANALYSIS_DOCUMENT_TTL_SECONDS", "900"))
@@ -432,7 +435,7 @@ def _document_stats(document):
                                if isinstance(update, dict))}
 
 
-def _build_session_summary(session_key, payload, document_stats=None):
+def _build_session_summary(session_key, payload, document_stats=None, section_stats=None):
     metadata = _section(payload, "metadata")
     system = _section(payload, "analysis", "system")
     analysis = _section(payload, "analysis")
@@ -445,7 +448,15 @@ def _build_session_summary(session_key, payload, document_stats=None):
         documents = documents if isinstance(documents, dict) else {}
         document_stats = {key: _document_stats(document) for key, document in documents.items()}
     update_count = sum(stats["updates"] for stats in document_stats.values())
-    inference_count = _safe_len(system.get("inferenceResults")) or update_count
+    def count(field):
+        """A list's length, also when it is stored as a section (its marker in the skeleton)."""
+        path = f"analysis.system.{field}"
+        if system.get(field) == _section_marker(path):
+            return ((section_stats or {}).get(path) or {}).get("length", 0)
+        return _safe_len(system.get(field))
+
+    inference_count = count("inferenceResults") or update_count
+    parse_count = count("regressionTestResults")
     return {
         "sessionKey": session_key,
         "schemaVersion": _declared_schema_version(payload),
@@ -454,9 +465,9 @@ def _build_session_summary(session_key, payload, document_stats=None):
         or session_key,
         "createdAt": metadata.get("createdAt") or _now_iso(),
         "updatedAt": metadata.get("updatedAt") or _now_iso(),
-        "parseCount": _safe_len(system.get("regressionTestResults")),
+        "parseCount": parse_count,
         "inferenceCount": inference_count,
-        "hasParseResults": _safe_len(system.get("regressionTestResults")) > 0,
+        "hasParseResults": parse_count > 0,
         "hasInferenceResults": inference_count > 0,
         "assignmentCount": sum(stats["assignments"] for stats in document_stats.values()),
     }
@@ -513,20 +524,121 @@ _STORAGE_FIELD = "_storage"
 # thread pool, so they are serialised, as the index is.
 _SESSION_WRITE_LOCK = threading.RLock()
 
+# The bulky parts of the skeleton, each stored under a key of its own
+# (regression_document:<key>:@<path>, so deleting and sweeping a session's documents takes
+# them along). In the stored skeleton the path holds a marker. Without this, every patch --
+# an autosave of a few bytes -- parsed and rewrote them: 115 of the 129 MB of
+# lilt-bank-auto-heuristic's skeleton, which with the data itself took Redis past its limit
+# (OOM, 2026-11-09). A patch of one of these paths now writes that key without reading it.
+_SECTION_PATHS = (
+    "analysis.save_state.lastAnnotations",
+    "analysis.save_state.lastVampireResults",
+    "analysis.save_state.lastGswbOutputs",
+    "analysis.system.regressionTestResults",
+    "analysis.system.inferenceResults",
+)
+_SECTION_MARKER_PREFIX = "__regression_section__:"
 
-def _write_session(client, session_key, skeleton, documents_to_write, document_ids, document_stats, previous_ids=()):
-    """Write the documents named, then the skeleton naming `document_ids`, then drop the
-    documents no longer named."""
+
+def _section_storage_key(session_key, path):
+    return _session_document_key(session_key, "@" + path)
+
+
+def _section_marker(path):
+    return _SECTION_MARKER_PREFIX + path
+
+
+def _get_path(payload, parts):
+    """(found, value) at the dotted path's parts."""
+    current = payload
+    for part in parts:
+        if not isinstance(current, dict) or part not in current:
+            return False, None
+        current = current[part]
+    return True, current
+
+
+def _set_path(payload, parts, value):
+    """Sets the value, copying the dicts on the way so the caller's payload is not changed."""
+    root = dict(payload)
+    current = root
+    for part in parts[:-1]:
+        child = current.get(part)
+        child = dict(child) if isinstance(child, dict) else {}
+        current[part] = child
+        current = child
+    current[parts[-1]] = value
+    return root
+
+
+def _section_stats(value):
+    return {"length": len(value) if isinstance(value, (list, dict)) else 0}
+
+
+def _extract_sections(client, session_key, skeleton, previous_sections):
+    """Writes each section the skeleton holds a value for to its own key and leaves the
+    marker in its place; a section holding its marker stays as stored. Returns the skeleton
+    to store and the sections' stats."""
+    sections = {}
+    for path in _SECTION_PATHS:
+        parts = path.split(".")
+        found, value = _get_path(skeleton, parts)
+        if not found:
+            client.delete(_section_storage_key(session_key, path))
+            continue
+        if value == _section_marker(path):
+            if path in previous_sections:
+                sections[path] = previous_sections[path]
+            continue
+        client.set(_section_storage_key(session_key, path), json.dumps(value))
+        sections[path] = _section_stats(value)
+        skeleton = _set_path(skeleton, parts, _section_marker(path))
+    return skeleton, sections
+
+
+def _section_text(client, session_key, path):
+    raw = client.get(_section_storage_key(session_key, path))
+    if raw is None:
+        # Never silently: a section the skeleton names but the store lost reads as null.
+        logger.warning("Regression session %s: section %s is missing from the store", session_key, path)
+        return "null"
+    return raw.decode("utf-8") if isinstance(raw, bytes) else raw
+
+
+def _splice_sections_json(client, session_key, text, storage):
+    """The skeleton's JSON text with each section's stored text in place of its marker."""
+    for path in (storage.get("sections") or {}):
+        text = text.replace(json.dumps(_section_marker(path)), _section_text(client, session_key, path), 1)
+    return text
+
+
+def _restore_sections(client, session_key, payload, storage):
+    """The parsed skeleton with each section's value in place of its marker."""
+    for path in (storage.get("sections") or {}):
+        parts = path.split(".")
+        found, value = _get_path(payload, parts)
+        if found and value == _section_marker(path):
+            payload = _set_path(payload, parts, json.loads(_section_text(client, session_key, path)))
+    return payload
+
+
+def _write_session(client, session_key, skeleton, documents_to_write, document_ids, document_stats, previous_ids=(),
+                   previous_sections=None):
+    """Write the documents named and the skeleton's sections, then the skeleton naming
+    `document_ids`, then drop the documents no longer named. Returns the sections' stats."""
     for document_id, text in documents_to_write.items():
         client.set(_session_document_key(session_key, document_id), text)
+    skeleton, sections = _extract_sections(client, session_key, skeleton, previous_sections or {})
     skeleton = dict(skeleton)
     analysis = dict(skeleton.get("analysis") or {})
     analysis["documents"] = {}
     skeleton["analysis"] = analysis
-    skeleton[_STORAGE_FIELD] = {"documentIds": list(document_ids), "documentStats": document_stats}
+    skeleton[_STORAGE_FIELD] = {"documentIds": list(document_ids), "documentStats": document_stats,
+                                "sections": sections}
     client.set(_session_storage_key(session_key), json.dumps(skeleton))
     for document_id in set(previous_ids) - set(document_ids):
         client.delete(_session_document_key(session_key, document_id))
+    return sections
 
 
 def _stored_skeleton(client, session_key):
@@ -545,14 +657,16 @@ def _stored_skeleton(client, session_key):
         return None
     storage = stored.pop(_STORAGE_FIELD, None)
     if isinstance(storage, dict):
-        return stored, list(storage.get("documentIds") or []), dict(storage.get("documentStats") or {})
+        return (stored, list(storage.get("documentIds") or []), dict(storage.get("documentStats") or {}),
+                dict(storage.get("sections") or {}))
     documents = _section(stored, "analysis").get("documents")
     documents = documents if isinstance(documents, dict) else {}
     stats = {key: _document_stats(document) for key, document in documents.items()}
-    _write_session(client, session_key, stored, {key: json.dumps(document) for key, document in documents.items()},
-                   list(documents), stats)
+    sections = _write_session(client, session_key, stored,
+                              {key: json.dumps(document) for key, document in documents.items()},
+                              list(documents), stats)
     stored.setdefault("analysis", {})["documents"] = {}
-    return stored, list(documents), stats
+    return stored, list(documents), stats, sections
 
 
 def save_regression_session(session_key, payload, client=None):
@@ -594,7 +708,7 @@ def patch_regression_session(session_key, paths, client=None):
         found = _stored_skeleton(client, session_key)
         if not found:
             raise KeyError(f"no stored session under {session_key!r}")
-        skeleton, document_ids, stats = found
+        skeleton, document_ids, stats, sections = found
         previous_ids = list(document_ids)
         written = {}
 
@@ -635,6 +749,15 @@ def patch_regression_session(session_key, paths, client=None):
                 document = json.loads(raw) if raw else {}
                 target, parts = document, parts[3:]
             else:
+                # A path inside a section: the section is read into the skeleton first, or
+                # the walk below would replace its marker with a fresh {}.
+                for section_path in _SECTION_PATHS:
+                    section_parts = section_path.split(".")
+                    if len(parts) > len(section_parts) and parts[:len(section_parts)] == section_parts:
+                        found_section, marker = _get_path(skeleton, section_parts)
+                        if found_section and marker == _section_marker(section_path):
+                            skeleton = _set_path(skeleton, section_parts, json.loads(
+                                _section_text(client, session_key, section_path)))
                 target = skeleton
             for part in parts[:-1]:
                 existing = target.get(part)
@@ -647,9 +770,10 @@ def patch_regression_session(session_key, paths, client=None):
                 put_document(document_id, document)
 
         skeleton = _prepare_regression_session_payload(session_key, skeleton)
-        _write_session(client, session_key, skeleton, written, document_ids, stats, previous_ids)
+        sections = _write_session(client, session_key, skeleton, written, document_ids, stats, previous_ids,
+                                  sections)
 
-    summary = _build_session_summary(session_key, skeleton, stats)
+    summary = _build_session_summary(session_key, skeleton, stats, sections)
     sessions = _update_sessions_index(client, lambda sessions: [summary] + [
         session for session in sessions if session.get("sessionKey") != session_key])
     return {"status": "ok", "recent_sessions": sessions}
@@ -690,7 +814,8 @@ def load_regression_session_json(session_key, client=None):
     marker = f"__documents_{uuid.uuid4().hex}__"
     payload.setdefault("analysis", {})["documents"] = marker
     documents = "{" + ",".join(f"{json.dumps(key)}:{text}" for key, text in texts.items()) + "}"
-    return json.dumps(payload).replace(json.dumps(marker), documents, 1)
+    text = _splice_sections_json(client, session_key, json.dumps(payload), storage)
+    return text.replace(json.dumps(marker), documents, 1)
 
 
 def load_regression_session_skeleton_json(session_key, client=None):
@@ -715,7 +840,8 @@ def load_regression_session_skeleton_json(session_key, client=None):
     if not isinstance(storage, dict) or _declared_schema_version(payload) != REGRESSION_SCHEMA_VERSION:
         return json.dumps({"session": load_regression_session(session_key, client=client), "documentIds": []})
     payload.setdefault("analysis", {})["documents"] = {}
-    return json.dumps({"session": payload, "documentIds": list(storage.get("documentIds") or [])})
+    return _splice_sections_json(client, session_key, json.dumps(
+        {"session": payload, "documentIds": list(storage.get("documentIds") or [])}), storage)
 
 
 def load_regression_document_json(session_key, document_id, client=None):
@@ -747,6 +873,7 @@ def load_regression_session(session_key, client=None):
         return {}
     storage = payload.pop(_STORAGE_FIELD, None)
     if isinstance(storage, dict):
+        payload = _restore_sections(client, session_key, payload, storage)
         payload.setdefault("analysis", {})["documents"] = {
             key: json.loads(text) for key, text in _stored_document_texts(client, session_key, storage).items()}
 
@@ -796,6 +923,8 @@ def _delete_session_documents(client, session_key):
         return
     for document_id in (storage or {}).get("documentIds") or []:
         client.delete(_session_document_key(session_key, document_id))
+    for path in (storage or {}).get("sections") or {}:
+        client.delete(_section_storage_key(session_key, path))
 
 
 def delete_regression_sessions(session_keys, client=None):

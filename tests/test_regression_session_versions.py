@@ -436,7 +436,8 @@ def test_a_session_is_loaded_document_by_document():
     parts = json.loads(load_regression_session_skeleton_json("s11", client=client))
     check(parts["documentIds"] == ["n0", "n1"], "the skeleton names the documents")
     check(parts["session"]["analysis"]["documents"] == {}, "and carries none")
-    check(not any(key.startswith("regression_document:") for key in client.reads), "reading no document")
+    check(not any(key.startswith("regression_document:") and ":@" not in key for key in client.reads),
+          "reading no document (the skeleton's sections, keys ending :@<path>, are part of it)")
     check("_storage" not in parts["session"], "the storage bookkeeping stays in the store")
     whole = load_regression_session("s11", client=client)
     rebuilt = parts["session"]
@@ -455,6 +456,88 @@ def test_an_inline_session_comes_whole_from_the_skeleton_load():
     parts = json.loads(load_regression_session_skeleton_json("old2", client=client))
     check(parts["documentIds"] == [] and parts["session"]["analysis"]["documents"]["n0"] == doc("n0"),
           "stored inline: the documents come with the session, none left to read")
+
+
+def bulky_session():
+    session = current_session({"n0": doc("n0")})
+    session["analysis"]["save_state"]["lastAnnotations"] = {"S0": {"big": "x" * 1000}}
+    session["analysis"]["save_state"]["lastVampireResults"] = {"n0": [{"glyph": "<svg/>"}]}
+    session["analysis"]["save_state"]["lastGswbOutputs"] = {"S0": {"solutions": []}}
+    session["analysis"]["system"]["regressionTestResults"] = [{"id": "S0"}, {"id": "S1"}]
+    session["analysis"]["system"]["inferenceResults"] = [{"id": "n0"}, {"id": "n1"}, {"id": "n2"}]
+    return session
+
+
+SECTION_KEYS = {f"regression_document:s12:@{path}" for path in (
+    "analysis.save_state.lastAnnotations", "analysis.save_state.lastVampireResults",
+    "analysis.save_state.lastGswbOutputs", "analysis.system.regressionTestResults",
+    "analysis.system.inferenceResults")}
+
+
+def test_the_bulky_parts_of_the_skeleton_are_stored_apart():
+    """lilt-bank-auto-heuristic's skeleton was 129 MB, 115 of it these four paths, and every
+    patch parsed and rewrote it; with the data that took Redis past its limit (OOM,
+    2026-11-09). Each is now a key of its own, and a patch touches only what it names."""
+    client = CountingRedis()
+    session = bulky_session()
+    save_regression_session("s12", session, client=client)
+    check(SECTION_KEYS <= set(client.values), "each bulky path has a key of its own")
+    check(len(client.values["regression_session:s12"]) < 2000, "the skeleton holds none of them")
+
+    client.reads.clear(), client.writes.clear()
+    patch_regression_session("s12", {"analysis.documentSelections": {"n0": {}}}, client=client)
+    check(not any(":@" in key for key in client.reads + client.writes),
+          "a small patch reads and writes no section")
+
+    client.reads.clear(), client.writes.clear()
+    patch_regression_session("s12", {"analysis.save_state.lastVampireResults": {"n0": []}}, client=client)
+    check(not any(":@" in key for key in client.reads), "a section patched wholesale is not read")
+    check([key for key in client.writes if ":@" in key]
+          == ["regression_document:s12:@analysis.save_state.lastVampireResults"], "only its own key is written")
+
+    patch_regression_session("s12", {"analysis.save_state.lastAnnotations.S1": {"new": 1}}, client=client)
+    loaded = load_regression_session("s12", client=client)
+    expected = bulky_session()["analysis"]
+    check(loaded["analysis"]["save_state"]["lastAnnotations"]
+          == dict(expected["save_state"]["lastAnnotations"], S1={"new": 1}),
+          "a path inside a section patches it, keeping the rest")
+    check(loaded["analysis"]["save_state"]["lastVampireResults"] == {"n0": []}, "the patched section")
+    check(loaded["analysis"]["save_state"]["lastGswbOutputs"] == expected["save_state"]["lastGswbOutputs"]
+          and loaded["analysis"]["system"]["regressionTestResults"] == expected["system"]["regressionTestResults"],
+          "the untouched sections")
+    check(json.loads(load_regression_session_json("s12", client=client)) == loaded,
+          "the text load says the same as the parsed one")
+    parts = json.loads(load_regression_session_skeleton_json("s12", client=client))
+    check(parts["session"]["analysis"]["save_state"] == loaded["analysis"]["save_state"]
+          and parts["session"]["analysis"]["system"] == loaded["analysis"]["system"],
+          "the skeleton load carries the sections")
+    index = json.loads(client.values["regression_sessions_index"])
+    entry = next(entry for entry in index if entry["sessionKey"] == "s12")
+    check(entry["parseCount"] == 2 and entry["hasParseResults"], "the listing counts the stored parses")
+    check(entry["inferenceCount"] == 3, "and the stored inference results")
+
+    delete_regression_session("s12", client=client)
+    check(not any(key.startswith("regression_document:s12") for key in client.values),
+          "deleting takes the sections")
+
+
+def test_a_session_stored_before_the_sections_is_split_on_its_next_write():
+    client = FakeRedis()
+    save_regression_session("s13", current_session({}), client=client)
+    # As written before the sections existed: a skeleton with the bulky parts inline.
+    stored = json.loads(client.values["regression_session:s13"])
+    stored["analysis"]["save_state"]["lastAnnotations"] = {"S0": {"a": 1}}
+    stored["_storage"].pop("sections")
+    for key in [key for key in client.values if ":@" in key]:
+        del client.values[key]
+    client.set("regression_session:s13", json.dumps(stored))
+    check(load_regression_session("s13", client=client)["analysis"]["save_state"]["lastAnnotations"]
+          == {"S0": {"a": 1}}, "read as it is")
+    patch_regression_session("s13", {"inputs.grammarPath": "g"}, client=client)
+    check("regression_document:s13:@analysis.save_state.lastAnnotations" in client.values,
+          "split on the next patch")
+    check(load_regression_session("s13", client=client)["analysis"]["save_state"]["lastAnnotations"]
+          == {"S0": {"a": 1}}, "nothing lost")
 
 
 def main():
