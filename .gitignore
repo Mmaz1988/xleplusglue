@@ -7,7 +7,6 @@ grammars/**/*.fileindexdir
 grammars/.#*
 jars/old_versions/*
 
-inference/vampire_test/generated_testfiles*/*.p
 
 /tests/tmp/
 /inference/tmp/

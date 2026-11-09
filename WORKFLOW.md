@@ -48,8 +48,6 @@ Paths below are relative to this repository unless stated otherwise.
 - `inference/` contains the FastAPI/Vampire adapter in this repository.
   `vampire_endpoints.py` exposes the HTTP API, `run_vampire.py` coordinates
   requests and conversions, and `vampire_call.py` invokes the Vampire binary.
-- `vampire_build/vampire/bin/vampire` is the pre-built theorem prover copied
-  into the Vampire image.
 - `frontend/xleplusglue-client/` is the checked-in browser client. It presents
   parsing, graph/semantic inspection, inference, and session/regression views,
   while the backend services perform the actual processing.
@@ -144,7 +142,7 @@ The HTTP entry points are:
 
 Vampire runs in its own container on port `8082`. The Python service manages
   temporary conversion files, timeouts/cancellation, and progress updates.
-  The focused local harness is under `inference/vampire_test/`.
+  Its tests are under `inference/tests/` and `tests/`.
 
 ## A2: Pragmatic Analysis and Post-Processing
 
