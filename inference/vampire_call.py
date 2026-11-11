@@ -682,13 +682,15 @@ def generate_grid_glyph(data, verdict=None):
     a cell names its formula, the outcome and Vampire's literal answer; the glyph's own title
     names the verdict's evidence.
 
-    Lines: a thick solid frame around the whole grid, which is also the board's right and
+    Lines: a thick dashed frame around the whole grid, which is also the board's right and
     bottom edge; thick dashes along the board's top and left edge, run from frame to frame so
     the labels' corner is a little square of its own; thin dashes between the board's four
     fields. No padding: the frame is the glyph's edge.
     """
     by_name = results_by_check(data)
-    border, label_width, header_height, cell = 2, 20, 22, 30
+    # Nine squares of one size: the labels' row and column are as large as the board's fields.
+    border, cell = 2, 30
+    label_width = header_height = cell
     left, top = border + label_width, border + header_height
     width = left + cell * 2 + border
     height = top + cell * 2 + border
@@ -704,8 +706,8 @@ def generate_grid_glyph(data, verdict=None):
                ("\u2212", "\u2212 checks: validity (they expect a refutation)"))
     for column, (sign, title) in enumerate(headers):
         x = left + cell * column + cell // 2
-        svg += (f'<text x="{x}" y="{top - 5}" font-size="18" font-weight="bold" fill="black" '
-                f'text-anchor="middle"><title>{escape(title)}</title>{sign}</text>')
+        svg += (f'<text x="{x}" y="{border + cell // 2}" font-size="18" font-weight="bold" fill="black" '
+                f'text-anchor="middle" dominant-baseline="middle"><title>{escape(title)}</title>{sign}</text>')
     for row, label in enumerate(("C", "I")):
         y = top + cell * row + cell // 2
         svg += (f'<text x="{border + label_width // 2}" y="{y}" font-size="19" fill="black" font-weight="bold" '
@@ -734,9 +736,10 @@ def generate_grid_glyph(data, verdict=None):
             y += 2
         svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="22" fill="{color}"{stroke} '
                 f'text-anchor="middle" dominant-baseline="middle">{symbol}</text></g>')
-    # The frame, drawn last: the glyph's edge, and the board's right and bottom edge.
+    # The frame, drawn last, dashed like the board's edges: the glyph's edge, and the board's
+    # right and bottom edge.
     svg += (f'<rect x="{border / 2}" y="{border / 2}" width="{width - border}" height="{height - border}" '
-            f'fill="none" stroke="black" stroke-width="{border}"/>')
+            f'fill="none" {thick}/>')
     svg += "</svg>"
     return svg
 
