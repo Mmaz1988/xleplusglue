@@ -68,6 +68,10 @@ services:
       # startup hook only ensures the mounted folder exists -- it no longer wipes it, since
       # that used to destroy an in-progress conversation's earlier turns on restart).
       VAMPIRE_KEEP_TPTP: ${VAMPIRE_KEEP_TPTP:-true}
+      # The verdict glyph: grid (2 x 2, one cell per check) or columns (a row per check with
+      # termination reason, SZS status and finite model). Switch with
+      # `VAMPIRE_GLYPH_STYLE=columns docker compose up -d vampire` (no rebuild needed).
+      VAMPIRE_GLYPH_STYLE: ${VAMPIRE_GLYPH_STYLE:-grid}
     volumes:
       - ../inference/tmp:/vampire/tmp
     # Same backstop as redis: a run that grows without bound should kill its own container

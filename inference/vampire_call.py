@@ -624,7 +624,94 @@ def glyph_symbol(value, negative):
     return symbol
 
 
-def generate_svg_glyph(data, verdict=None):
+# Which glyph generate_svg_glyph draws: "grid" (one cell per check, 2 x 2) or "columns" (one
+# row per check, three cells: termination reason, SZS status, finite model found).
+GLYPH_STYLE = os.getenv("VAMPIRE_GLYPH_STYLE", "grid").strip().lower()
+
+
+def generate_svg_glyph(data, verdict=None, style=None):
+    """One reading's four checks as an inline SVG, in GLYPH_STYLE (or `style`)."""
+    if (style or GLYPH_STYLE) == "columns":
+        return generate_columns_glyph(data, verdict)
+    return generate_grid_glyph(data, verdict)
+
+
+# Grid cells: (property, check, sign, question, what success says).
+GRID_CELLS = [
+    ("C", "cons_pos_check", "+", "T \u2227 h satisfiable?", "yes, a model: consistent"),
+    ("C", "cons_neg_check", "-", "T \u2192 \u00ach valid?", "yes, a refutation: inconsistent"),
+    ("I", "info_pos_check", "+", "\u00ac(T \u2192 h) satisfiable?", "yes, a model: informative"),
+    ("I", "info_neg_check", "-", "T \u2192 h valid?", "yes, a refutation: uninformative"),
+]
+
+
+def grid_cell(result, negative):
+    """(symbol, colour, filled, what it says) for one check: green \u25b2 its test succeeded,
+    red \u25bc it failed; hollow (\u25b3 \u25bd) where the answer is a satisfiable clause set without a
+    finite model (saturation); yellow \u25a0 time limit, \u25cf no answer; grey \u2013 not run."""
+    if result is None:
+        return "\u2013", "#9e9e9e", True, "not run: inconsistent reading"
+    status = clause_set_status(result)
+    if status == "undecided":
+        timed_out = (result.get("SZS Status") == "Timeout"
+                     or result.get("Termination Reason") in ("Timeout", "Time limit"))
+        return ("\u25a0", "#e0b000", True, "time limit") if timed_out else ("\u25cf", "#e0b000", True, "no answer")
+    if status in ("unsat", "contradictory_axioms"):
+        return ("\u25b2", "green", True, "succeeded") if negative else ("\u25bc", "red", True, "failed")
+    model = result.get("Finite Model Found") == "True"
+    if negative:
+        return ("\u25bc", "red", True, "failed") if model else ("\u25bd", "red", False, "failed (no finite model)")
+    return ("\u25b2", "green", True, "succeeded") if model else ("\u25b3", "green", False, "succeeded (no finite model)")
+
+
+def _mode_of(result):
+    command = " ".join(result.get("Command") or [])
+    return "casc" if "casc" in command else "fmb" if "fmb" in command else ""
+
+
+def generate_grid_glyph(data, verdict=None):
+    """
+    The four checks as a 2 x 2 grid: a row per property (C consistency, I informativity), the
+    positive check (+) left, the negative one (-) right. Each cell draws its own test's
+    outcome (grid_cell), so where both checks of a property are decided the row reads one
+    success and one failure. Hovering a cell names its formula, the outcome and Vampire's
+    literal answer; the glyph's own title names the verdict's evidence.
+    """
+    by_name = results_by_check(data)
+    padding, label_width, header_height, cell = 4, 14, 11, 18
+    width = padding * 2 + label_width + cell * 2
+    height = padding * 2 + header_height + cell * 2
+
+    svg = f'<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">'
+    if verdict is not None:
+        svg += (f'<title>consistency: {escape(verdict.consistency_evidence)}; '
+                f'informativity: {escape(verdict.informativity_evidence)}</title>')
+    for column, sign in enumerate(("+", "\u2212")):
+        x = padding + label_width + cell * column + cell // 2
+        svg += (f'<text x="{x}" y="{padding + header_height - 2}" font-size="10" fill="black" '
+                f'text-anchor="middle">{sign}</text>')
+    for row, label in enumerate(("C", "I")):
+        y = padding + header_height + cell * row + cell // 2
+        svg += (f'<text x="{padding + label_width // 2}" y="{y}" font-size="13" fill="black" font-weight="bold" '
+                f'text-anchor="middle" dominant-baseline="middle">{label}</text>')
+    for index, (prop, name, sign, question, success) in enumerate(GRID_CELLS):
+        row, column = divmod(index, 2)
+        result = by_name.get(name)
+        symbol, color, filled, outcome = grid_cell(result, sign == "-")
+        x = padding + label_width + cell * column + cell // 2
+        y = padding + header_height + cell * row + cell // 2
+        raw = "" if result is None else (
+            f" \u00b7 {result.get('SZS Status')} / {result.get('Termination Reason')} / "
+            f"finite model: {result.get('Finite Model Found')}" + (f" / {_mode_of(result)}" if _mode_of(result) else ""))
+        tooltip = f"{prop}{sign} {question} {outcome}" + (f" ({success})" if outcome == "succeeded" else "") + raw
+        stroke = ' stroke="black" stroke-width="1.5"' if filled and symbol in "\u25b2\u25bc\u25a0\u25cf" else ""
+        svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="16" fill="{color}"{stroke} '
+                f'text-anchor="middle" dominant-baseline="middle">{symbol}</text></g>')
+    svg += "</svg>"
+    return svg
+
+
+def generate_columns_glyph(data, verdict=None):
     """
     A compact inline SVG of one reading's four checks: a Consistency block (C) above an
     Informativity block (I), each with its positive (+) and then its negative (-) check.
