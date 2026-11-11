@@ -672,6 +672,26 @@ def grid_cell(result, negative):
     return "\u25b3", GRID_SUCCESS_COLOUR, False, "succeeded (satisfiable, no finite model)"
 
 
+def grid_shape(symbol, color, filled, x, y):
+    """A cell's symbol as an SVG shape centred on (x, y): exact geometry, the same in every
+    font, a hollow triangle the same size as a filled one. data-symbol names the symbol."""
+    half, rise = 9, 8   # a triangle 18 wide and 16 high
+    if symbol in "\u25b2\u25b3\u25bc\u25bd":
+        up = symbol in "\u25b2\u25b3"
+        tip, base = (y - rise, y + rise) if up else (y + rise, y - rise)
+        points = f"{x},{tip} {x - half},{base} {x + half},{base}"
+        paint = (f'fill="{color}" stroke="black" stroke-width="2"' if filled
+                 else f'fill="none" stroke="{color}" stroke-width="2.5"')
+        return f'<polygon data-symbol="{symbol}" points="{points}" {paint} stroke-linejoin="round"/>'
+    if symbol == "\u25a0":
+        return (f'<rect data-symbol="{symbol}" x="{x - 5}" y="{y - 5}" width="10" height="10" '
+                f'fill="{color}" stroke="black" stroke-width="2"/>')
+    if symbol == "\u25cf":
+        return f'<circle data-symbol="{symbol}" cx="{x}" cy="{y}" r="5" fill="{color}" stroke="black" stroke-width="2"/>'
+    return (f'<line data-symbol="{symbol}" x1="{x - 6}" y1="{y}" x2="{x + 6}" y2="{y}" '
+            f'stroke="{color}" stroke-width="2"/>')
+
+
 def _mode_of(result):
     command = " ".join(result.get("Command") or [])
     return "casc" if "casc" in command else "fmb" if "fmb" in command else ""
@@ -736,12 +756,7 @@ def generate_grid_glyph(data, verdict=None):
             f" \u00b7 {result.get('SZS Status')} / {result.get('Termination Reason')} / "
             f"finite model: {result.get('Finite Model Found')}" + (f" / {_mode_of(result)}" if _mode_of(result) else ""))
         tooltip = f"{prop}{sign} {question} {outcome}" + (f" ({success})" if outcome == "succeeded" else "") + raw
-        stroke = ' stroke="black" stroke-width="2"' if filled and symbol in "\u25b2\u25bc\u25a0\u25cf" else ""
-        # A downward triangle sits above the middle of its em box: lower it to the cell's centre.
-        if symbol in "\u25bc\u25bd":
-            y += 2
-        svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="22" fill="{color}"{stroke} '
-                f'text-anchor="middle" dominant-baseline="middle">{symbol}</text></g>')
+        svg += f'<g><title>{escape(tooltip)}</title>{grid_shape(symbol, color, filled, x, y)}</g>'
     svg += "</g></svg>"
     return svg
 

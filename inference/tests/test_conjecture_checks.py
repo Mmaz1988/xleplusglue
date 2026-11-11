@@ -206,7 +206,7 @@ class GridGlyphTest(unittest.TestCase):
     def cells(self, **statuses):
         data = results(**statuses)
         svg = generate_svg_glyph(data, discourse_checks(data), style="grid")
-        return re.findall(r"<g><title>([^<]*)</title><text [^>]*>(.)</text></g>", svg)
+        return re.findall(r'<g><title>([^<]*)</title><\w+ data-symbol="(.)"', svg)
 
     def symbols(self, **statuses):
         return "".join(symbol for _, symbol in self.cells(**statuses))
@@ -255,6 +255,14 @@ class GridGlyphTest(unittest.TestCase):
         svg = generate_svg_glyph(results(cons_pos=MODEL, cons_neg=THEOREM), style="grid")
         self.assertIn('fill="#1565c0"', svg)
         self.assertNotIn('fill="green"', svg)
+
+    def test_filled_and_hollow_triangles_have_the_same_geometry(self):
+        def points(**statuses):
+            svg = generate_svg_glyph(results(**statuses), style="grid")
+            return re.findall(r'<polygon data-symbol="(.)" points="([^"]*)"', svg)
+        filled, = [p for symbol, p in points(cons_pos=MODEL) if symbol == "▲"]
+        hollow, = [p for symbol, p in points(cons_pos=SATURATED) if symbol == "△"]
+        self.assertEqual(filled, hollow)
 
     def test_the_grid_is_square(self):
         svg = generate_svg_glyph(results(cons_pos=MODEL, cons_neg=COUNTER_MODEL), style="grid")
