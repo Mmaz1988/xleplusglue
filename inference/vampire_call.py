@@ -683,8 +683,9 @@ def generate_grid_glyph(data, verdict=None):
     names the verdict's evidence.
 
     Lines: a thick solid frame around the whole grid, which is also the board's right and
-    bottom edge; thick dashes for the board's top and left edge, against the labels; thin
-    dashes between its four fields. No padding: the frame is the glyph's edge.
+    bottom edge; thick dashes along the board's top and left edge, run from frame to frame so
+    the labels' corner is a little square of its own; thin dashes between the board's four
+    fields. No padding: the frame is the glyph's edge.
     """
     by_name = results_by_check(data)
     border, label_width, header_height, cell = 2, 20, 22, 30
@@ -714,8 +715,9 @@ def generate_grid_glyph(data, verdict=None):
     thick = 'stroke="#424242" stroke-width="2" stroke-dasharray="5,3"'
     svg += f'<line x1="{left + cell}" y1="{top}" x2="{left + cell}" y2="{bottom}" {thin}/>'
     svg += f'<line x1="{left}" y1="{top + cell}" x2="{right}" y2="{top + cell}" {thin}/>'
-    svg += f'<line x1="{left}" y1="{top}" x2="{right}" y2="{top}" {thick}/>'
-    svg += f'<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" {thick}/>'
+    # Frame to frame, so the labels' corner is a square of its own.
+    svg += f'<line x1="{border}" y1="{top}" x2="{right}" y2="{top}" {thick}/>'
+    svg += f'<line x1="{left}" y1="{border}" x2="{left}" y2="{bottom}" {thick}/>'
     for index, (prop, name, sign, question, success) in enumerate(GRID_CELLS):
         row, column = divmod(index, 2)
         result = by_name.get(name)
