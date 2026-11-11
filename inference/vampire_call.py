@@ -690,16 +690,21 @@ def generate_grid_glyph(data, verdict=None):
     if verdict is not None:
         svg += (f'<title>consistency: {escape(verdict.consistency_evidence)}; '
                 f'informativity: {escape(verdict.informativity_evidence)}</title>')
-    for column, sign in enumerate(("+", "\u2212")):
+    headers = (("+", "+ checks: model building (they expect a model)"),
+               ("\u2212", "\u2212 checks: validity (they expect a refutation)"))
+    for column, (sign, title) in enumerate(headers):
         x = padding + label_width + cell * column + cell // 2
         svg += (f'<text x="{x}" y="{padding + header_height - 4}" font-size="18" font-weight="bold" fill="black" '
-                f'text-anchor="middle">{sign}</text>')
+                f'text-anchor="middle"><title>{escape(title)}</title>{sign}</text>')
     for row, label in enumerate(("C", "I")):
         y = padding + header_height + cell * row + cell // 2
         svg += (f'<text x="{padding + label_width // 2}" y="{y}" font-size="19" fill="black" font-weight="bold" '
                 f'text-anchor="middle" dominant-baseline="middle">{label}</text>')
-    # The cells as a board: dashed lines around and between them.
+    # The cells as a board: dashed lines around and between them. The + column is tinted: its
+    # checks are the two that expect a model (model building).
     left, top = padding + label_width, padding + header_height
+    svg += (f'<rect x="{left}" y="{top}" width="{cell}" height="{cell * 2}" fill="#dbeafe">'
+            f'<title>+ checks: model building (they expect a model)</title></rect>')
     for k in range(3):
         svg += (f'<line x1="{left + cell * k}" y1="{top}" x2="{left + cell * k}" y2="{top + cell * 2}" '
                 f'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"/>')
