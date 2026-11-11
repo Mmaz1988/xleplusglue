@@ -12,10 +12,30 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from vampire_call import GrammarAxiomError, grammar_axiom_lines, grammar_type_lines, translate_prolog_axioms
+from vampire_call import (GrammarAxiomError, grammar_axiom_lines, grammar_type_lines, quote_hyphenated_atoms,
+                          translate_prolog_axioms)
 
 DEGREE = "all(X, all(Y, all(D:d, imp(and(arg1(X, Y), fast(X, D)), fast(Y, D)))))"
 TPTP = "![X:$i, D:$int]: (fast(X,D) => ?[E:$int]: $lesseq(E,D))"
+
+
+class HyphenatedNameTest(unittest.TestCase):
+    """A LiGER rule writes a name into a TPTP axiom as it is (lower(strip(%p))); TPTP needs a
+    hyphenated one quoted, as LFGxDRT quotes it in the context (chat, 2026-11-11: PC-6082)."""
+
+    def test_a_hyphenated_name_is_quoted(self):
+        self.assertEqual(quote_hyphenated_atoms("?[E]: (be(E) & arg1(E,pc-6082))"),
+                         "?[E]: (be(E) & arg1(E,'pc-6082'))")
+        self.assertEqual(quote_hyphenated_atoms("rel(itel-xz-2,b)"), "rel('itel-xz-2',b)")
+
+    def test_quoted_names_variables_builtins_and_numbers_are_left_alone(self):
+        for formula in ["(X1 = 'pc-6082')", TPTP, "![X:$i]: $less(X,-1)", "p(a) & ~ q(b)",
+                        "'it''s-x'(a)", "![Delta1:$int]: $greater(Delta1,0)"]:
+            self.assertEqual(quote_hyphenated_atoms(formula), formula)
+
+    def test_grammar_tptp_axioms_are_quoted(self):
+        lines = grammar_axiom_lines({"tptp": ["?[E]: (be(E) & arg1(E,pc-6082))"]}, "tff", {})
+        self.assertEqual(lines, "tff(grammar_axiom0, axiom, (?[E]: (be(E) & arg1(E,'pc-6082')))).\n")
 
 
 @unittest.skipUnless(shutil.which("swipl"), "needs swipl")

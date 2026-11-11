@@ -51,6 +51,22 @@ class GrammarAxiomError(ValueError):
     """A grammar axiom (from a LiGER AXIOM annotation) could not be translated to TPTP."""
 
 
+# A hyphenated word: two or more word-character runs joined by hyphens. TPTP's plain words
+# have no hyphen, so such a name (pc-6082) must be quoted; a negative number (-1) has no word
+# characters before its hyphen and is not one.
+_HYPHENATED_WORD = re.compile(r"(?<![\w$'])[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)+(?![\w'])")
+
+
+def quote_hyphenated_atoms(formula):
+    """`formula` with every hyphenated word outside quotes quoted, as LFGxDRT's
+    TptpSupport.quoteAtom quotes such a name: arg1(E,pc-6082) -> arg1(E,'pc-6082'). Already
+    quoted names ('pc-6082') are left as they are. A Vampire input detail the grammar writer
+    need not know: LiGER rules write names into TPTP axioms as they are (lower(strip(%p)))."""
+    parts = re.split(r"('(?:[^'\\]|\\.|'')*')", formula)
+    return "".join(part if index % 2 else _HYPHENATED_WORD.sub(lambda m: f"'{m.group(0)}'", part)
+                   for index, part in enumerate(parts))
+
+
 def wrap_hyphenated_words(text):
     pattern = r'\b[\w\d]+-[\w\d]+\b'
     return re.sub(pattern, lambda m: f"'{m.group(0)}'", text)
@@ -125,11 +141,12 @@ def grammar_axiom_lines(grammar_axioms, logic, prolog_translations):
     """The TPTP lines for one item's grammar axioms, encoded for this run's logic.
 
     grammar_axioms is LiGER's {prolog: [...], tptp: [...]}: TPTP formulas are used as
-    written, Prolog terms via prolog_translations (from translate_prolog_axioms)."""
+    written but for quote_hyphenated_atoms, Prolog terms via prolog_translations (from
+    translate_prolog_axioms)."""
     grammar_axioms = grammar_axioms or {}
     formulas = [prolog_translations[term.strip()]
                 for term in grammar_axioms.get("prolog") or [] if term and term.strip()]
-    formulas += [formula.strip() for formula in grammar_axioms.get("tptp") or []
+    formulas += [quote_hyphenated_atoms(formula.strip()) for formula in grammar_axioms.get("tptp") or []
                  if formula and formula.strip()]
     formulas = list(dict.fromkeys(formulas))
     return "".join(f"{logic}(grammar_axiom{index}, axiom, ({formula})).\n"
