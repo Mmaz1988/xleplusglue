@@ -647,11 +647,10 @@ GRID_CELLS = [
 
 def grid_cell(result, negative):
     """(symbol, colour, filled, what it says) for one check. Direction and colour are the
-    test's outcome: green \u25b2 succeeded, red \u25bc failed. Fill is used only by the positive
-    checks, the two that expect a model (Blackburn & Bos's model builder): filled when a
-    finite model was found, hollow (\u25b3 \u25bd) otherwise -- satisfiable by saturation, or refuted.
-    The negative checks expect a refutation and are always filled. Yellow \u25a0 time limit,
-    \u25cf no answer; grey \u2013 not run."""
+    test's outcome: green \u25b2 succeeded, red \u25bc failed. Filled is a decisive answer; hollow
+    \u25b3 is the one weak answer, a positive check (one of the two that expect a model) found
+    satisfiable without a finite model (saturation). Yellow \u25a0 time limit, \u25cf no answer;
+    grey \u2013 not run."""
     if result is None:
         return "\u2013", "#9e9e9e", True, "not run: inconsistent reading"
     status = clause_set_status(result)
@@ -663,7 +662,7 @@ def grid_cell(result, negative):
     if negative:
         return ("\u25b2", "green", True, "succeeded") if refuted else ("\u25bc", "red", True, "failed")
     if refuted:
-        return "\u25bd", "red", False, "failed (refuted, no model)"
+        return "\u25bc", "red", True, "failed (refuted)"
     if result.get("Finite Model Found") == "True":
         return "\u25b2", "green", True, "succeeded"
     return "\u25b3", "green", False, "succeeded (satisfiable, no finite model)"
