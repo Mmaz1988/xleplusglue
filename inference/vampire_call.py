@@ -682,7 +682,7 @@ def generate_grid_glyph(data, verdict=None):
     literal answer; the glyph's own title names the verdict's evidence.
     """
     by_name = results_by_check(data)
-    padding, label_width, header_height, cell = 6, 20, 20, 27
+    padding, label_width, header_height, cell = 6, 20, 20, 30
     width = padding * 2 + label_width + cell * 2
     height = padding * 2 + header_height + cell * 2
 
@@ -698,6 +698,13 @@ def generate_grid_glyph(data, verdict=None):
         y = padding + header_height + cell * row + cell // 2
         svg += (f'<text x="{padding + label_width // 2}" y="{y}" font-size="19" fill="black" font-weight="bold" '
                 f'text-anchor="middle" dominant-baseline="middle">{label}</text>')
+    # The cells as a board: dashed lines around and between them.
+    left, top = padding + label_width, padding + header_height
+    for k in range(3):
+        svg += (f'<line x1="{left + cell * k}" y1="{top}" x2="{left + cell * k}" y2="{top + cell * 2}" '
+                f'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"/>')
+        svg += (f'<line x1="{left}" y1="{top + cell * k}" x2="{left + cell * 2}" y2="{top + cell * k}" '
+                f'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"/>')
     for index, (prop, name, sign, question, success) in enumerate(GRID_CELLS):
         row, column = divmod(index, 2)
         result = by_name.get(name)
@@ -709,7 +716,10 @@ def generate_grid_glyph(data, verdict=None):
             f"finite model: {result.get('Finite Model Found')}" + (f" / {_mode_of(result)}" if _mode_of(result) else ""))
         tooltip = f"{prop}{sign} {question} {outcome}" + (f" ({success})" if outcome == "succeeded" else "") + raw
         stroke = ' stroke="black" stroke-width="2"' if filled and symbol in "\u25b2\u25bc\u25a0\u25cf" else ""
-        svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="24" fill="{color}"{stroke} '
+        # A downward triangle sits above the middle of its em box: lower it to the cell's centre.
+        if symbol in "\u25bc\u25bd":
+            y += 2
+        svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="22" fill="{color}"{stroke} '
                 f'text-anchor="middle" dominant-baseline="middle">{symbol}</text></g>')
     svg += "</svg>"
     return svg
