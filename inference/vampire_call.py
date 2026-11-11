@@ -682,18 +682,14 @@ def generate_grid_glyph(data, verdict=None):
     a cell names its formula, the outcome and Vampire's literal answer; the glyph's own title
     names the verdict's evidence.
 
-    Lines: a thick dashed frame around the whole grid, which is also the board's right and
-    bottom edge; thick dashes along the board's top and left edge, run from frame to frame so
-    the labels' corner is a little square of its own; thin dashes between the board's four
-    fields. No padding: the frame is the glyph's edge.
+    Lines: only the two thick dashed ones separating the labels from the board, edge to edge.
+    No padding.
     """
     by_name = results_by_check(data)
     # Nine squares of one size: the labels' row and column are as large as the board's fields.
-    border, cell = 2, 30
-    label_width = header_height = cell
-    left, top = border + label_width, border + header_height
-    width = left + cell * 2 + border
-    height = top + cell * 2 + border
+    cell = 30
+    left = top = cell
+    width = height = cell * 3
 
     svg = f'<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">'
     if verdict is not None:
@@ -706,20 +702,16 @@ def generate_grid_glyph(data, verdict=None):
                ("\u2212", "\u2212 checks: validity (they expect a refutation)"))
     for column, (sign, title) in enumerate(headers):
         x = left + cell * column + cell // 2
-        svg += (f'<text x="{x}" y="{border + cell // 2}" font-size="18" font-weight="bold" fill="black" '
+        svg += (f'<text x="{x}" y="{cell // 2}" font-size="18" font-weight="bold" fill="black" '
                 f'text-anchor="middle" dominant-baseline="middle"><title>{escape(title)}</title>{sign}</text>')
     for row, label in enumerate(("C", "I")):
         y = top + cell * row + cell // 2
-        svg += (f'<text x="{border + label_width // 2}" y="{y}" font-size="19" fill="black" font-weight="bold" '
+        svg += (f'<text x="{cell // 2}" y="{y}" font-size="19" fill="black" font-weight="bold" '
                 f'text-anchor="middle" dominant-baseline="middle">{label}</text>')
-    right, bottom = left + cell * 2, top + cell * 2
-    thin = 'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"'
     thick = 'stroke="#424242" stroke-width="2" stroke-dasharray="5,3"'
-    svg += f'<line x1="{left + cell}" y1="{top}" x2="{left + cell}" y2="{bottom}" {thin}/>'
-    svg += f'<line x1="{left}" y1="{top + cell}" x2="{right}" y2="{top + cell}" {thin}/>'
-    # Frame to frame, so the labels' corner is a square of its own.
-    svg += f'<line x1="{border}" y1="{top}" x2="{right}" y2="{top}" {thick}/>'
-    svg += f'<line x1="{left}" y1="{border}" x2="{left}" y2="{bottom}" {thick}/>'
+    # The only lines: the two separating the labels from the board, edge to edge.
+    svg += f'<line x1="0" y1="{top}" x2="{width}" y2="{top}" {thick}/>'
+    svg += f'<line x1="{left}" y1="0" x2="{left}" y2="{height}" {thick}/>'
     for index, (prop, name, sign, question, success) in enumerate(GRID_CELLS):
         row, column = divmod(index, 2)
         result = by_name.get(name)
@@ -736,10 +728,6 @@ def generate_grid_glyph(data, verdict=None):
             y += 2
         svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="22" fill="{color}"{stroke} '
                 f'text-anchor="middle" dominant-baseline="middle">{symbol}</text></g>')
-    # The frame, drawn last, dashed like the board's edges: the glyph's edge, and the board's
-    # right and bottom edge.
-    svg += (f'<rect x="{border / 2}" y="{border / 2}" width="{width - border}" height="{height - border}" '
-            f'fill="none" {thick}/>')
     svg += "</svg>"
     return svg
 
