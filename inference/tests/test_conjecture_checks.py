@@ -23,7 +23,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from vampire_call import (CHECK_ROLES, DiscourseVerdict, discourse_checks, generate_svg_glyph,
-                          generate_tptp_files, informativity_needed)
+                          generate_tptp_files, informativity_needed, input_error)
 
 CHECK_NAMES = ["info_pos_check", "info_neg_check", "cons_pos_check", "cons_neg_check"]
 CONJECTURE_CHECKS = {"info_neg_check", "cons_neg_check"}
@@ -35,6 +35,15 @@ UNSAT = {"SZS Status": "Unsatisfiable", "Termination Reason": "Refutation", "Fin
 THEOREM = {"SZS Status": "Theorem", "Termination Reason": "Refutation", "Finite Model Found": "Unknown"}
 TIMEOUT = {"SZS Status": "Timeout", "Termination Reason": "Time limit", "Finite Model Found": "Unknown"}
 CONTRADICTORY = {"SZS Status": "ContradictoryAxioms", "Termination Reason": "Refutation", "Finite Model Found": "Unknown"}
+INPUT_ERROR = {"SZS Status": "InputError", "Termination Reason": "Input error", "Finite Model Found": "Unknown",
+               "Error": "parse error in \"x.p\", line 10: term or formula expected (text: -6082)"}
+# What Vampire printed for arg1(E,pc-6082) (chat, 2026-11-11).
+PARSE_ERROR_OUTPUT = """% Running in auto input_syntax mode. Trying TPTP
+% Failed with
+% parse error in "tmp/x/sem_cons_pos_check.p", line 10: term or formula expected (text: -6082)
+% Trying SMTLIB2
+Parser exception: unmatched left parenthesis in line 30 at
+"""
 
 
 def results(**statuses):
@@ -135,10 +144,24 @@ class VerdictTest(unittest.TestCase):
 
     def test_an_unexpected_status_is_logged(self):
         data = results(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=MODEL, info_neg=COUNTER_MODEL)
-        data[0]["SZS Status"] = "InputError"
+        data[0]["SZS Status"] = "BogusStatus"
         with self.assertLogs("vampire_call", level="WARNING") as logs:
             discourse_checks(data)
-        self.assertTrue(any("InputError" in line for line in logs.output))
+        self.assertTrue(any("BogusStatus" in line for line in logs.output))
+
+    def test_an_unreadable_problem_gives_no_verdict_and_is_never_assumed(self):
+        verdict = self.verdict(cons_pos=INPUT_ERROR, cons_neg=INPUT_ERROR, info_pos=INPUT_ERROR, info_neg=INPUT_ERROR)
+        self.assertEqual(verdict, DiscourseVerdict(None, None, False, "error", "error"))
+        # One unreadable check of a property is enough: its partner may be a timeout.
+        verdict = self.verdict(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=TIMEOUT, info_neg=INPUT_ERROR)
+        self.assertEqual((verdict.consistent, verdict.informative, verdict.informativity_evidence), (True, None, "error"))
+        # An error is no refutation: informativity is still run.
+        self.assertTrue(informativity_needed(results(cons_pos=INPUT_ERROR, cons_neg=INPUT_ERROR)))
+
+    def test_vampires_complaint_about_its_input_is_found(self):
+        self.assertEqual(input_error(PARSE_ERROR_OUTPUT),
+                         'parse error in "tmp/x/sem_cons_pos_check.p", line 10: term or formula expected (text: -6082)')
+        self.assertIsNone(input_error("% SZS status Theorem for x\n% Termination reason: Refutation\n"))
 
     def test_informativity_is_needed_unless_the_reading_is_shown_inconsistent(self):
         self.assertFalse(informativity_needed(results(cons_pos=UNSAT, cons_neg=THEOREM)))
@@ -206,7 +229,7 @@ class GridGlyphTest(unittest.TestCase):
     def cells(self, **statuses):
         data = results(**statuses)
         svg = generate_svg_glyph(data, discourse_checks(data), style="grid")
-        return re.findall(r'<g><title>([^<]*)</title><\w+ data-symbol="(.)"', svg)
+        return re.findall(r'<g><title>([^<]*)</title>(?:<rect [^>]*/>)?<\w+ data-symbol="(.)"', svg)
 
     def symbols(self, **statuses):
         return "".join(symbol for _, symbol in self.cells(**statuses))
@@ -264,6 +287,14 @@ class GridGlyphTest(unittest.TestCase):
         hollow, = [p for symbol, p in points(cons_pos=SATURATED) if symbol == "△"]
         self.assertEqual(filled, hollow)
 
+    def test_an_unreadable_check_is_a_red_tinted_dash_naming_the_error(self):
+        data = results(cons_pos=INPUT_ERROR, cons_neg=INPUT_ERROR, info_pos=INPUT_ERROR, info_neg=INPUT_ERROR)
+        svg = generate_svg_glyph(data, discourse_checks(data), style="grid")
+        self.assertEqual(svg.count('fill="#fdd8d8"'), 4)
+        self.assertEqual(self.symbols(cons_pos=INPUT_ERROR, cons_neg=INPUT_ERROR), "––––")
+        self.assertIn("error: parse error in", self.cells(cons_pos=INPUT_ERROR, cons_neg=MODEL)[0][0])
+        self.assertIn("consistency: error", svg)
+
     def test_the_grid_is_square(self):
         svg = generate_svg_glyph(results(cons_pos=MODEL, cons_neg=COUNTER_MODEL), style="grid")
         width, height = map(int, re.search(r'width="(\d+)" height="(\d+)"', svg).groups())
@@ -288,6 +319,16 @@ class VampireTest(unittest.TestCase):
         ("(car(peter) | moto(peter)) & money(peter)", "moto(peter)", True, True, "neutral"),
         ("![X]: (boxer(X) => slow(X)) & boxer(butch)", "~slow(butch)", False, None, "contradiction"),
     ]
+
+    def test_an_unreadable_problem_is_an_input_error(self):
+        import run_vampire
+        with tempfile.TemporaryDirectory() as folder:
+            _, data = run_vampire.run_vampire_batch("fast(pc-6082)", "fast(pc-6082)", "", "fof",
+                                                    run_vampire.CASC, 5, os.path.join(folder, "run"))
+        self.assertEqual({r["SZS Status"] for r in data}, {"InputError"})
+        self.assertTrue(all("parse error" in r["Error"] for r in data))
+        verdict = discourse_checks(data)
+        self.assertEqual((verdict.consistent, verdict.informative), (None, None))
 
     def test_examples(self):
         import run_vampire

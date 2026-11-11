@@ -239,7 +239,7 @@ def append_result_summary(file_path, result, timeout, elapsed=None):
         f"% termination reason: {comment_line(result.get('Termination Reason'))}",
         f"% termination phase: {comment_line(result.get('Termination Phase'))}",
         f"% finite model found: {comment_line(result.get('Finite Model Found'))}",
-    ]
+    ] + ([f"% error: {comment_line(result.get('Error'))}"] if result.get("Error") else [])
     try:
         with open(file_path) as file:
             content = file.read()
@@ -345,6 +345,16 @@ def extract_vampire_info(output):
 
     return termination_reason, termination_phase, finite_model_found, szs_status
 
+# How Vampire says it could not read a problem (in auto input mode it tries TPTP, then SMT-LIB).
+_INPUT_ERROR = re.compile(r"^%?\s*(parse error .*|User error: .*|Parser exception: .*)$", re.M)
+
+
+def input_error(stdout, stderr=""):
+    """Vampire's first complaint about its input (a TPTP parse error, a user error), or None."""
+    match = _INPUT_ERROR.search(f"{stdout or ''}\n{stderr or ''}")
+    return match.group(1).strip() if match else None
+
+
 def bloodsuck(file_path, mode=["-sa", "fmb"], timeout=15,vampire_path="bin"):
     """
     Runs Vampire theorem prover on a single .p file and extracts relevant information.
@@ -417,6 +427,11 @@ def bloodsuck(file_path, mode=["-sa", "fmb"], timeout=15,vampire_path="bin"):
             "Finite Model Found": finite_model_found,
             "SZS Status": szs_status
         })
+        error = input_error(stdout, stderr)
+        if error and szs_status not in SATISFIABLE + UNSATISFIABLE:
+            # Vampire could not read the file: no answer about the formulas, never "assumed".
+            logger.error("%s: Vampire could not read the problem: %s", filename, error)
+            result.update({"Termination Reason": "Input error", "SZS Status": "InputError", "Error": error})
 
     except subprocess.TimeoutExpired as e:
         logger.warning("Vampire process timed out after %d seconds", timeout)
@@ -434,6 +449,8 @@ def bloodsuck(file_path, mode=["-sa", "fmb"], timeout=15,vampire_path="bin"):
         logger.error("Stacktrace: %s", traceback.format_exc())
 
         result["Termination Reason"] = f"Error: {e}"
+        result["SZS Status"] = "InputError"
+        result["Error"] = f"Vampire did not run: {e}"
 
     # The .p file with the run's summary block, for the client's proof-file view; massacer
     # deletes the folder afterwards unless VAMPIRE_KEEP_TPTP is set.
@@ -485,12 +502,16 @@ def massacer(folder_path, mode=["-sa", "fmb"], timeout=15, vampire_path="bin", f
 SATISFIABLE = ("Satisfiable", "CounterSatisfiable")
 UNSATISFIABLE = ("Unsatisfiable", "Theorem")
 UNDECIDED_SZS = ("Timeout", "Unknown", "GaveUp", "Cancelled")
+INPUT_ERROR_SZS = "InputError"
 
 
 def clause_set_status(result):
-    """'sat', 'unsat', 'contradictory_axioms' or 'undecided' for one check's result. The SZS
-    status decides; without one, the termination reason."""
+    """'sat', 'unsat', 'contradictory_axioms', 'error' (Vampire could not read the problem) or
+    'undecided' for one check's result. The SZS status decides; without one, the termination
+    reason."""
     szs = (result or {}).get("SZS Status")
+    if szs == INPUT_ERROR_SZS:
+        return "error"
     if szs in SATISFIABLE:
         return "sat"
     if szs in UNSATISFIABLE:
@@ -513,9 +534,12 @@ def decide_property(positive, negative):
     evidence: 'model' (a finite model was found), 'saturation' (satisfiable without a model,
     e.g. casc saturated), 'refuted', 'undecided', 'conflict' (a model and a refutation of the
     same clause set: a soundness alarm), 'contradictory_context' (the axioms alone are
-    contradictory). holds is None for 'undecided' and 'conflict'."""
+    contradictory), 'error' (Vampire could not read a check's problem: no answer at all).
+    holds is None for 'undecided', 'conflict' and 'error'."""
     checks = [result for result in (positive, negative) if result]
     statuses = [clause_set_status(result) for result in checks]
+    if "error" in statuses:
+        return None, "error"
     if "contradictory_axioms" in statuses:
         return False, "contradictory_context"
     models = [result for result, status in zip(checks, statuses) if status == "sat"]
@@ -566,6 +590,8 @@ def discourse_checks(data):
     - informative: None when not computed (an inconsistent reading: 'skipped') or in
       conflict; False when T => h is proved; True with a model, and also when undecided --
       the maxim of relevance (relevant=True, evidence 'assumed').
+    - Either is None with evidence 'error' when Vampire could not read one of its checks'
+      problems (a TPTP parse error): no verdict, and never one assumed.
     """
     by_name = results_by_check(data)
     for name, result in by_name.items():
@@ -573,7 +599,7 @@ def discourse_checks(data):
         if szs == "ContradictoryAxioms":
             logger.warning("%s: Vampire found the axioms (context and background axioms) "
                            "inconsistent on their own", result.get("Filename"))
-        elif szs not in SATISFIABLE + UNSATISFIABLE + UNDECIDED_SZS:
+        elif szs not in SATISFIABLE + UNSATISFIABLE + UNDECIDED_SZS + (INPUT_ERROR_SZS,):
             logger.warning("%s: unexpected SZS status %r, counted as undecided",
                            result.get("Filename"), szs)
 
@@ -582,11 +608,11 @@ def discourse_checks(data):
         logger.warning("Consistency checks disagree on the same clause set (a model and a "
                        "refutation): %s", {name: by_name[name].get("SZS Status")
                                            for name in CONSISTENCY_CHECKS if name in by_name})
-    consistent = holds is not False
+    consistent = None if consistency_evidence == "error" else holds is not False
     if consistency_evidence == "undecided":
         consistency_evidence = "assumed"
 
-    if not consistent:
+    if consistent is False:
         return DiscourseVerdict(False, None, False, consistency_evidence, "skipped")
 
     holds, informativity_evidence = decide_property(*(by_name.get(name) for name in INFORMATIVITY_CHECKS))
@@ -595,8 +621,8 @@ def discourse_checks(data):
                        "refutation): %s", {name: by_name[name].get("SZS Status")
                                            for name in INFORMATIVITY_CHECKS if name in by_name})
     if informativity_evidence == "undecided":
-        return DiscourseVerdict(True, True, True, consistency_evidence, "assumed")
-    return DiscourseVerdict(True, holds, False, consistency_evidence, informativity_evidence)
+        return DiscourseVerdict(consistent, True, True, consistency_evidence, "assumed")
+    return DiscourseVerdict(consistent, holds, False, consistency_evidence, informativity_evidence)
 
 
 # Rows of the glyph: (check, superscript, the check's question, what success says).
@@ -622,6 +648,8 @@ GLYPH_SYMBOLS = {
     "Unsatisfiable": ("▼", "red", 16),
     "True": ("▲", "green", 16),
     "False": ("▼", "red", 16),
+    "InputError": ("✖", "red", 16),
+    "Input error": ("✖", "red", 16),
     "Timeout": ("■", "yellow", 16),
     "Time limit": ("■", "yellow", 16),
 }
@@ -675,6 +703,8 @@ def grid_cell(result, negative):
     if result is None:
         return "\u2013", "#9e9e9e", True, "not run: inconsistent reading"
     status = clause_set_status(result)
+    if status == "error":
+        return "\u2013", "#b71c1c", True, "error: " + (result.get("Error") or "Vampire could not read the problem")
     if status == "undecided":
         timed_out = (result.get("SZS Status") == "Timeout"
                      or result.get("Termination Reason") in ("Timeout", "Time limit"))
@@ -773,7 +803,9 @@ def generate_grid_glyph(data, verdict=None):
             f" \u00b7 {result.get('SZS Status')} / {result.get('Termination Reason')} / "
             f"finite model: {result.get('Finite Model Found')}" + (f" / {_mode_of(result)}" if _mode_of(result) else ""))
         tooltip = f"{prop}{sign} {question} {outcome}" + (f" ({success})" if outcome == "succeeded" else "") + raw
-        svg += f'<g><title>{escape(tooltip)}</title>{grid_shape(symbol, color, filled, x, y)}</g>'
+        tint = (f'<rect x="{x - cell // 2}" y="{y - cell // 2}" width="{cell}" height="{cell}" fill="#fdd8d8"/>'
+                if outcome.startswith("error") else "")
+        svg += f'<g><title>{escape(tooltip)}</title>{tint}{grid_shape(symbol, color, filled, x, y)}</g>'
     svg += "</g></svg>"
     return svg
 

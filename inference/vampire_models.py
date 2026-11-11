@@ -54,11 +54,12 @@ class Check(BaseModel):
     # None when not computed: an inconsistent reading's informativity is not checked
     # (informativity_evidence 'skipped'), and a conflict between its two checks is no verdict.
     informative: Optional[bool]
-    consistent: bool
+    # None when Vampire could not read a consistency check's problem (evidence 'error').
+    consistent: Optional[bool]
     relevant: bool
     # What the verdict rests on (vampire_call.discourse_checks): consistency 'model',
-    # 'saturation', 'refuted', 'assumed', 'conflict', 'contradictory_context'; informativity
-    # 'model', 'saturation', 'refuted', 'assumed', 'conflict', 'skipped'.
+    # 'saturation', 'refuted', 'assumed', 'conflict', 'contradictory_context', 'error';
+    # informativity 'model', 'saturation', 'refuted', 'assumed', 'conflict', 'skipped', 'error'.
     consistency_evidence: str = ""
     informativity_evidence: str = ""
     proof_files: List[str]
