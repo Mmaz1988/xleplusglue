@@ -682,7 +682,7 @@ def generate_grid_glyph(data, verdict=None):
     literal answer; the glyph's own title names the verdict's evidence.
     """
     by_name = results_by_check(data)
-    padding, label_width, header_height, cell = 6, 20, 20, 30
+    padding, label_width, header_height, cell = 6, 20, 22, 30
     width = padding * 2 + label_width + cell * 2
     height = padding * 2 + header_height + cell * 2
 
@@ -692,7 +692,7 @@ def generate_grid_glyph(data, verdict=None):
                 f'informativity: {escape(verdict.informativity_evidence)}</title>')
     for column, sign in enumerate(("+", "\u2212")):
         x = padding + label_width + cell * column + cell // 2
-        svg += (f'<text x="{x}" y="{padding + header_height - 3}" font-size="14" fill="black" '
+        svg += (f'<text x="{x}" y="{padding + header_height - 4}" font-size="18" font-weight="bold" fill="black" '
                 f'text-anchor="middle">{sign}</text>')
     for row, label in enumerate(("C", "I")):
         y = padding + header_height + cell * row + cell // 2
