@@ -5,6 +5,8 @@ import re
 import logging
 import time
 import traceback
+from collections import namedtuple
+from html import escape
 
 import vampire_runs
 
@@ -21,16 +23,25 @@ KEEP_TPTP_FILES = os.getenv("VAMPIRE_KEEP_TPTP", "false").strip().lower() in ("1
 # retry in run_vampire._retry_undecided_with_casc) replaces the summary instead of stacking them.
 SUMMARY_MARKER = "% ---- Vampire run ----"
 
-# TPTP role of each discourse check's formula. info_pos and cons_neg test validity: they are
-# written as conjectures and Vampire negates them itself. info_neg and cons_pos are
-# satisfiability checks and stay plain axioms. Must match ReasoningCheckType.tptpRole() in
-# LFGxDRT, which builds the LFGxDRT-path formulas in exactly this shape.
+# The four discourse checks (Blackburn & Bos), T the context and h the hypothesis:
+#   cons_pos  T & h         satisfiable (a model)  -> consistent
+#   cons_neg  T => ~h       valid (a refutation)   -> inconsistent
+#   info_pos  ~(T => h)     satisfiable (a model)  -> informative
+#   info_neg  T => h        valid (a refutation)   -> uninformative
+# A positive check succeeds with a model, a negative one with a refutation. The negative
+# checks test validity: they are written as conjectures and Vampire negates them itself, so
+# both checks of a property search the same clause set (T & h, T & ~h). Must match
+# ReasoningCheckType.tptpRole() in LFGxDRT, which builds the LFGxDRT-path formulas in exactly
+# this shape. The order is the order of a reading's proof files.
 CHECK_ROLES = {
-    "info_pos_check": "conjecture",
-    "info_neg_check": "axiom",
+    "info_pos_check": "axiom",
+    "info_neg_check": "conjecture",
     "cons_pos_check": "axiom",
     "cons_neg_check": "conjecture",
 }
+# Each property's (positive, negative) check.
+CONSISTENCY_CHECKS = ("cons_pos_check", "cons_neg_check")
+INFORMATIVITY_CHECKS = ("info_pos_check", "info_neg_check")
 
 
 BOXER = os.getenv("BOXER_PATH", "boxer")
@@ -241,12 +252,13 @@ def generate_tptp_files(context, hypothesis, axioms="", logic="fof", output_fold
     os.makedirs(output_folder, exist_ok=True)
 
     # Define TPTP templates with placeholders for p and q
-    # The conjecture checks carry q as a separate axiom; each file is logically equivalent to
-    # the all-axiom version it replaced (axiom q & ~X == axiom q + conjecture X).
+    # Every check but cons_pos carries q as a separate axiom, as the LFGxDRT path does; a
+    # conjecture check is then the all-axiom problem q & ~X (axiom q + conjecture X).
     templates = {
         'info_pos_check': '{0}(context, axiom, ({q})).\n'
-                          '{0}(info_pos_check, conjecture, (({q}) => ({p}))).\n',
-        'info_neg_check': '{0}(info_neg_check, axiom, ({q}) & (({q}) => ({p}))).\n',
+                          '{0}(info_pos_check, axiom, ~(({q}) => ({p}))).\n',
+        'info_neg_check': '{0}(context, axiom, ({q})).\n'
+                          '{0}(info_neg_check, conjecture, (({q}) => ({p}))).\n',
         'cons_pos_check': '{0}(cons_pos_check, axiom, ({q} & {p})).\n',
         'cons_neg_check': '{0}(context, axiom, ({q})).\n'
                           '{0}(cons_neg_check, conjecture, (({q}) => ~({p}))).\n'
@@ -413,17 +425,21 @@ def bloodsuck(file_path, mode=["-sa", "fmb"], timeout=15,vampire_path="bin"):
 
     return result
 
-def massacer(folder_path, mode=["-sa", "fmb"], timeout=15,vampire_path ="bin"):
+def massacer(folder_path, mode=["-sa", "fmb"], timeout=15, vampire_path="bin", filenames=None,
+             cleanup=True):
     """
-    Processes all .p files in the given folder using the Vampire theorem prover.
+    Runs Vampire on the .p files in the given folder, in file name order.
 
     Parameters:
     - folder_path (str): Path to the folder containing .p files.
     - mode (list): List of additional Vampire mode arguments.
     - timeout (int): Timeout in seconds for each Vampire process.
+    - filenames (iterable): Only these files of the folder; all .p files when None.
+    - cleanup (bool): Delete the folder afterwards (unless VAMPIRE_KEEP_TPTP is set). A caller
+      that runs the folder's files in several calls deletes it itself.
 
     Returns:
-    - results_df (pd.DataFrame): A Pandas DataFrame containing the results.
+    - results (list): One result dict per file run (see bloodsuck).
     """
     results = []
 
@@ -431,219 +447,224 @@ def massacer(folder_path, mode=["-sa", "fmb"], timeout=15,vampire_path ="bin"):
     if not os.path.isdir(folder_path):
         logger.error("Folder '%s' does not exist.", folder_path)
 
-    file_list = sorted(os.listdir(folder_path))
-    # Iterate over all .p files in the folder
-    for i,filename in enumerate(file_list):
-        if filename.endswith(".p"):
-            # print file being analyzed and flush stdout to see progress
-            # print(f"Analyzing {filename}...({i+1}/{len(file_list)})", end="\r", flush=True)
+    wanted = None if filenames is None else set(filenames)
+    for filename in sorted(os.listdir(folder_path)):
+        if filename.endswith(".p") and (wanted is None or filename in wanted):
             file_path = os.path.join(folder_path, filename)
             result = bloodsuck(file_path, mode, timeout, vampire_path)
             results.append(result)
 
     # delete all files from the run-specific output folder
-    if not KEEP_TPTP_FILES:
+    if cleanup and not KEEP_TPTP_FILES:
         shutil.rmtree(folder_path, ignore_errors=True)
 
     return results
 
 
-def generate_svg_glyph(data):
-    """
-    Generates a compact inline SVG glyph with minimal whitespace.
-    Each row corresponds to one check, and each column represents:
-    - Termination Reason
-    - Finite Model Found
-    - SZS Status
+# What a check's Vampire run says about the clause set it searched. For a conjecture check
+# that set is the axioms and the negated conjecture, so Theorem is a refutation like
+# Unsatisfiable, and CounterSatisfiable a model like Satisfiable. ContradictoryAxioms is a
+# refutation that did not need the conjecture: the context and background axioms alone.
+SATISFIABLE = ("Satisfiable", "CounterSatisfiable")
+UNSATISFIABLE = ("Unsatisfiable", "Theorem")
+UNDECIDED_SZS = ("Timeout", "Unknown", "GaveUp", "Cancelled")
 
-    Enhancements:
-    - Superscript `+` or `-` at the end of each row, slightly shifted right.
-    - A dividing line, slightly lower, separating Consistency and Informativity checks.
-    - Labels "C" (Consistency) and "I" (Informativity) directly above and below the line.
-    - Larger yellow circle for better visibility.
-    - Added padding around the whole SVG.
-    """
 
-    # Define mapping for symbols and colors
-    # With a conjecture, Vampire reports Theorem/CounterSatisfiable where an all-axiom problem
-    # reports Unsatisfiable/Satisfiable; they are drawn the same (see discourse_checks).
-    symbol_map = {
-        "Satisfiable": ("▲", "green", 16),  # Upward triangle for positive
-        "CounterSatisfiable": ("▲", "green", 16),
-        "Theorem": ("▼", "red", 16),
-        "ContradictoryAxioms": ("▼", "red", 16),
-        "Refutation": ("▼", "red", 16),  # Downward triangle for negative
-        "Refutation not found": ("●", "yellow", 18),
-        "Unknown": ("●", "yellow", 18),  # Larger circle for neutral
-        "Unsatisfiable": ("▼", "red", 16),  # Downward triangle for negative
-        "True": ("▲", "green", 16),  # Upward triangle for positive
-        "False": ("▼", "red", 16),  # Downward triangle for negative
-        "Timeout": ("■", "yellow", 16),
-        "Time limit": ("■", "yellow", 16)  # Square for timelimit
-    }
+def clause_set_status(result):
+    """'sat', 'unsat', 'contradictory_axioms' or 'undecided' for one check's result. The SZS
+    status decides; without one, the termination reason."""
+    szs = (result or {}).get("SZS Status")
+    if szs in SATISFIABLE:
+        return "sat"
+    if szs in UNSATISFIABLE:
+        return "unsat"
+    if szs == "ContradictoryAxioms":
+        return "contradictory_axioms"
+    reason = (result or {}).get("Termination Reason")
+    if reason == "Satisfiable":
+        return "sat"
+    if reason == "Refutation":
+        return "unsat"
+    return "undecided"
 
-    # Define property order (ignoring Termination Phase)
-    property_labels = ["Termination Reason", "SZS Status", "Finite Model Found"]
 
-    # Define check categories (first two are Consistency, last two are Informativity)
-    is_positive_check = [False, True, False, True]  # False = negative check, True = positive check
+def decide_property(positive, negative):
+    """(holds, evidence) for one property from its positive (model-building) and negative
+    (validity) check. Both search the same clause set, so a model from either shows the
+    property holds and a refutation from either that it fails.
 
-    # SVG parameters (compact size with padding)
-    padding = 5  # Extra padding around the SVG
-    symbol_size = 16  # Standard font size for symbols
-    row_spacing, col_spacing = 18, 18  # Adjusted spacing
-    superscript_size = 10  # Smaller size for + / -
-    superscript_x_offset = 18  # Slightly shift right
+    evidence: 'model' (a finite model was found), 'saturation' (satisfiable without a model,
+    e.g. casc saturated), 'refuted', 'undecided', 'conflict' (a model and a refutation of the
+    same clause set: a soundness alarm), 'contradictory_context' (the axioms alone are
+    contradictory). holds is None for 'undecided' and 'conflict'."""
+    checks = [result for result in (positive, negative) if result]
+    statuses = [clause_set_status(result) for result in checks]
+    if "contradictory_axioms" in statuses:
+        return False, "contradictory_context"
+    models = [result for result, status in zip(checks, statuses) if status == "sat"]
+    refuted = "unsat" in statuses
+    if models and refuted:
+        return None, "conflict"
+    if models:
+        found = any(result.get("Finite Model Found") == "True" for result in models)
+        return True, "model" if found else "saturation"
+    if refuted:
+        return False, "refuted"
+    return None, "undecided"
 
-    num_rows = len(data)
-    num_cols = len(property_labels)
-    width = col_spacing * num_cols + 34 + padding * 2  # Extra space for superscripts and padding
-    height = row_spacing * num_rows + padding * 2
 
-    # SVG header
-    svg = f'<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">'
+def check_name(filename):
+    """'sem_cons_pos_check.p' -> 'cons_pos_check'."""
+    name = os.path.basename(filename or "")
+    name = name[len("sem_"):] if name.startswith("sem_") else name
+    return name[:-len(".p")] if name.endswith(".p") else name
 
-    # Loop over each check (row)
-    for i, check in enumerate(data):
-        for j, prop in enumerate(property_labels):  # Only iterate over relevant properties
-            value = check[prop]
-            symbol, color, size = symbol_map.get(value, ("?", "black", symbol_size))  # Default to '?' if unknown
 
-            x = j * col_spacing + (col_spacing // 2) + 15 + padding  # Center symbol in column, shift right
-            y = i * row_spacing + (row_spacing // 2) + padding  # Center symbol in row
+def results_by_check(data):
+    return {check_name(result.get("Filename")): result for result in data or []}
 
-            # Append SVG text element with thicker black stroke (border)
-            svg += f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" stroke="black" stroke-width="1.5" text-anchor="middle" dominant-baseline="middle">{symbol}</text>'
 
-        # Add superscript (+ or -) slightly shifted right
-        superscript = "+" if is_positive_check[i] else "-"
-        svg += f'<text x="{width - superscript_x_offset - padding}" y="{y - 3}" font-size="{superscript_size}" fill="black" text-anchor="middle">{superscript}</text>'
+def informativity_needed(consistency_results):
+    """False when the consistency checks show the reading inconsistent. If the context is
+    consistent and the reading is not, T => h is not valid: an inconsistent hypothesis never
+    follows from its context, and its informativity is not computed (Blackburn & Bos's Curt
+    drops inconsistent readings before testing informativity). Also false for a context that
+    is contradictory on its own, where every hypothesis would follow."""
+    by_name = results_by_check(consistency_results)
+    holds, _ = decide_property(*(by_name.get(name) for name in CONSISTENCY_CHECKS))
+    return holds is not False
 
-    # Draw dividing line slightly lower between Consistency and Informativity checks
-    divider_y = row_spacing * 2 + padding - 2  # Adjusted lower so it does not cross symbols
-    svg += f'<line x1="{padding}" y1="{divider_y}" x2="{width - padding - 10}" y2="{divider_y}" stroke="black" stroke-width="1"/>'
 
-    # Draw vertical dashed divider after the first two columns
-    vertical_divider_x = padding + col_spacing * 2 + 15  # 15 matches the x-offset you use for symbols
-    svg += (
-            f'<line x1="{vertical_divider_x}" y1="{padding}" '
-            f'x2="{vertical_divider_x}" y2="{height - padding}" '
-            f'stroke="black" stroke-width="1" stroke-dasharray="4,2"/>'
-            )
-
-    # Add "C" (Consistency) and "I" (Informativity) labels directly above and below the line
-    svg += f'<text x="{padding + 5}" y="{divider_y - 3}" font-size="{symbol_size}" fill="black" font-weight="bold" text-anchor="middle">C</text>'
-    svg += f'<text x="{padding + 5}" y="{divider_y + 14}" font-size="{symbol_size}" fill="black" font-weight="bold" text-anchor="middle">I</text>'
-
-    # Close SVG
-    svg += "</svg>"
-
-    return svg
+DiscourseVerdict = namedtuple(
+    "DiscourseVerdict",
+    "consistent informative relevant consistency_evidence informativity_evidence")
 
 
 def discourse_checks(data):
+    """The verdict of one reading's check results (bloodsuck dicts, any order; without
+    informativity results when informativity_needed said no).
+
+    - consistent: False when the reading is refuted (or its context is contradictory);
+      True with a model, and also when undecided (assumed) or in conflict (logged).
+    - informative: None when not computed (an inconsistent reading: 'skipped') or in
+      conflict; False when T => h is proved; True with a model, and also when undecided --
+      the maxim of relevance (relevant=True, evidence 'assumed').
     """
-    Processes theorem prover results and maps values into a numerical representation.
-
-    Mapping:
-    - 1  → "Satisfiable" / "True"
-    - 0  → "Unknown"
-    - -1 → "Unsatisfiable" / "False"
-    - -9 → Anything else (unexpected)
-
-    Returns:
-    - Two booleans: (consistent, informative)
-    """
-
-    # Values encode whether the clause set Vampire searched is satisfiable. For a conjecture
-    # check that set is axioms + negated conjecture, so Theorem (refuted) maps like
-    # Unsatisfiable and CounterSatisfiable (model found) like Satisfiable. ContradictoryAxioms
-    # is a refutation too, but one that did not need the conjecture.
-    value_map = {
-        "Satisfiable": 1,
-        "CounterSatisfiable": 1,
-        "Unsatisfiable": -1,
-        "Theorem": -1,
-        "ContradictoryAxioms": -1,
-        "Refutation": -1,
-        "True": 1,
-        "False": -1,
-        "Unknown": 0,
-        "Refutation not found": 0,
-        "Time limit": 0,
-        "Timeout": 0  # Timeout is treated as unknown
-    }
-
-    consistency_check = {}
-    informativity_check = {}
-
-    for check in data:
-        if check["SZS Status"] == "ContradictoryAxioms":
+    by_name = results_by_check(data)
+    for name, result in by_name.items():
+        szs = result.get("SZS Status")
+        if szs == "ContradictoryAxioms":
             logger.warning("%s: Vampire found the axioms (context and background axioms) "
-                           "inconsistent on their own", check["Filename"])
-        unmapped = [check[key] for key in ("Termination Reason", "Finite Model Found", "SZS Status")
-                    if check[key] not in value_map]
-        if unmapped:
-            logger.warning("%s: unmapped Vampire value(s) %s, counted as -9",
-                           check["Filename"], unmapped)
-        # Extract values and map them
-        mapped_values = [
-            value_map.get(check["Termination Reason"], -9),
-            value_map.get(check["Finite Model Found"], -9),
-            value_map.get(check["SZS Status"], -9)
-        ]
+                           "inconsistent on their own", result.get("Filename"))
+        elif szs not in SATISFIABLE + UNSATISFIABLE + UNDECIDED_SZS:
+            logger.warning("%s: unexpected SZS status %r, counted as undecided",
+                           result.get("Filename"), szs)
 
-        # Assign to the corresponding check
-        if check["Filename"].startswith("sem_cons_pos_check"):
-            consistency_check["pos"] = mapped_values
-        elif check["Filename"].startswith("sem_cons_neg_check"):
-            consistency_check["neg"] = mapped_values
-        elif check["Filename"].startswith("sem_info_pos_check"):
-            informativity_check["pos"] = mapped_values
-        elif check["Filename"].startswith("sem_info_neg_check"):
-            informativity_check["neg"] = mapped_values
+    holds, consistency_evidence = decide_property(*(by_name.get(name) for name in CONSISTENCY_CHECKS))
+    if consistency_evidence == "conflict":
+        logger.warning("Consistency checks disagree on the same clause set (a model and a "
+                       "refutation): %s", {name: by_name[name].get("SZS Status")
+                                           for name in CONSISTENCY_CHECKS if name in by_name})
+    consistent = holds is not False
+    if consistency_evidence == "undecided":
+        consistency_evidence = "assumed"
 
-    # Determine consistency and informativity
-    consistent = determine_consistency(consistency_check)
-    informative, maxim_of_relevance  = determine_informativity(informativity_check)
+    if not consistent:
+        return DiscourseVerdict(False, None, False, consistency_evidence, "skipped")
 
-    return consistent, informative, maxim_of_relevance
+    holds, informativity_evidence = decide_property(*(by_name.get(name) for name in INFORMATIVITY_CHECKS))
+    if informativity_evidence == "conflict":
+        logger.warning("Informativity checks disagree on the same clause set (a model and a "
+                       "refutation): %s", {name: by_name[name].get("SZS Status")
+                                           for name in INFORMATIVITY_CHECKS if name in by_name})
+    if informativity_evidence == "undecided":
+        return DiscourseVerdict(True, True, True, consistency_evidence, "assumed")
+    return DiscourseVerdict(True, holds, False, consistency_evidence, informativity_evidence)
 
 
-"""
-Determines consistency based on mapped values.
-"""
-def determine_consistency(data):
-    # Placeholder: Implement specific consistency conditions
-    logger.debug("Consistency Check: %s", data)
+# Rows of the glyph: (check, superscript, the check's question, what success says).
+GLYPH_ROWS = [
+    ("cons_pos_check", "+", "T ∧ h satisfiable?", "a model: consistent"),
+    ("cons_neg_check", "-", "T → ¬h valid?", "a refutation: inconsistent"),
+    ("info_pos_check", "+", "¬(T → h) satisfiable?", "a model: informative"),
+    ("info_neg_check", "-", "T → h valid?", "a refutation: uninformative"),
+]
+# Each cell draws what its column says about the check's clause set: green ▲ a model
+# (satisfiable), red ▼ a refutation, yellow undecided. Both checks of a property search the
+# same clause set, so green means the property holds in every row.
+GLYPH_SYMBOLS = {
+    "Satisfiable": ("▲", "green", 16),
+    "CounterSatisfiable": ("▲", "green", 16),
+    "Theorem": ("▼", "red", 16),
+    "ContradictoryAxioms": ("▼", "red", 16),
+    "Refutation": ("▼", "red", 16),
+    "Refutation not found": ("●", "yellow", 18),
+    "Unknown": ("●", "yellow", 18),
+    "Unsatisfiable": ("▼", "red", 16),
+    "True": ("▲", "green", 16),
+    "False": ("▼", "red", 16),
+    "Timeout": ("■", "yellow", 16),
+    "Time limit": ("■", "yellow", 16),
+}
+GLYPH_COLUMNS = ["Termination Reason", "SZS Status", "Finite Model Found"]
 
-    failed_pos_check = sum(1 for value in data["pos"] if value == -1) >= 2
-    successful_neg_check = sum(1 for value in data["neg"] if value == -1) >= 2
 
-    if failed_pos_check and successful_neg_check:
-        return False
+def generate_svg_glyph(data, verdict=None):
+    """
+    A compact inline SVG of one reading's four checks: a Consistency block (C) above an
+    Informativity block (I), each with its positive (+) and then its negative (-) check.
+    Columns: termination reason, SZS status | finite model found. A check that was not run
+    (informativity of an inconsistent reading) keeps its row, drawn as grey dashes. Hovering
+    a row names its formula; the glyph's own title names the verdict's evidence.
+    """
+    by_name = results_by_check(data)
 
-    return True
+    padding = 5
+    symbol_size = 16
+    row_spacing, col_spacing = 18, 18
+    superscript_size = 10
+    superscript_x_offset = 18
 
+    num_rows = len(GLYPH_ROWS)
+    width = col_spacing * len(GLYPH_COLUMNS) + 34 + padding * 2
+    height = row_spacing * num_rows + padding * 2
 
-"""
-Determines informativity based on mapped values.
-"""
-def determine_informativity(data):
-    logger.debug("Informativity Check: %s", data)
-    # Placeholder: Implement specific informativity conditions
+    svg = f'<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">'
+    if verdict is not None:
+        svg += (f'<title>consistency: {escape(verdict.consistency_evidence)}; '
+                f'informativity: {escape(verdict.informativity_evidence)}</title>')
 
-    if sum(data["neg"]) == 0 and sum(data["pos"]) == 0:
-        logger.debug("Assuming maxime of relevance for informativity")
-        return True, True  # Maxime of relevance is assumed to be true
+    for i, (name, superscript, question, success) in enumerate(GLYPH_ROWS):
+        check = by_name.get(name)
+        y = i * row_spacing + (row_spacing // 2) + padding
+        tooltip = f"{superscript} {question} {success}" if check else \
+            f"{superscript} {question} not checked: inconsistent reading"
+        svg += f'<g><title>{escape(tooltip)}</title>'
+        for j, column in enumerate(GLYPH_COLUMNS):
+            x = j * col_spacing + (col_spacing // 2) + 15 + padding
+            if check is None:
+                svg += (f'<text x="{x}" y="{y}" font-size="{symbol_size}" fill="#9e9e9e" '
+                        f'text-anchor="middle" dominant-baseline="middle">–</text>')
+                continue
+            symbol, color, size = GLYPH_SYMBOLS.get(check.get(column), ("?", "black", symbol_size))
+            svg += (f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" stroke="black" '
+                    f'stroke-width="1.5" text-anchor="middle" dominant-baseline="middle">{symbol}</text>')
+        svg += (f'<text x="{width - superscript_x_offset - padding}" y="{y - 3}" '
+                f'font-size="{superscript_size}" fill="black" text-anchor="middle">{superscript}</text>')
+        svg += '</g>'
 
-    successful_neg_check = sum(1 for value in data["neg"] if value == -1) > len(data["neg"]) / 2
+    # Dividing line between the Consistency and the Informativity block
+    divider_y = row_spacing * 2 + padding - 2
+    svg += f'<line x1="{padding}" y1="{divider_y}" x2="{width - padding - 10}" y2="{divider_y}" stroke="black" stroke-width="1"/>'
 
-    if successful_neg_check:
-        return False, False
+    # Vertical dashed divider after the first two columns
+    vertical_divider_x = padding + col_spacing * 2 + 15
+    svg += (f'<line x1="{vertical_divider_x}" y1="{padding}" '
+            f'x2="{vertical_divider_x}" y2="{height - padding}" '
+            f'stroke="black" stroke-width="1" stroke-dasharray="4,2"/>')
 
-    successful_pos_check = sum(1 for value in data["pos"] if value == 1) > len(data["pos"]) / 2
-    if successful_pos_check:
-        return True, False
+    svg += f'<text x="{padding + 5}" y="{divider_y - 3}" font-size="{symbol_size}" fill="black" font-weight="bold" text-anchor="middle">C</text>'
+    svg += f'<text x="{padding + 5}" y="{divider_y + 14}" font-size="{symbol_size}" fill="black" font-weight="bold" text-anchor="middle">I</text>'
 
-    return False, False
+    svg += "</svg>"
+    return svg

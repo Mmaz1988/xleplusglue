@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 import run_vampire  # noqa: E402
 from vampire_models import VampireMultipleRequest  # noqa: E402
+from vampire_call import DiscourseVerdict  # noqa: E402
 
 
 def check(condition, message):
@@ -55,10 +56,10 @@ def _fake_run_tptp_vampire_batch(checks, axioms, logic_type, vampire_mode, max_d
 
 
 def _fake_discourse_checks(data):
-    return True, True, True
+    return DiscourseVerdict(True, True, True, "model", "model")
 
 
-def _fake_generate_svg_glyph(results):
+def _fake_generate_svg_glyph(results, verdict=None):
     return "<svg/>"
 
 

@@ -2,7 +2,7 @@
 
 With VAMPIRE_KEEP_TPTP the check files stay on disk, and every item of a batch used to run in
 the same tmp_root/tptp/<bundle index> folders. The retry folder then still held an earlier
-item's files; massacer runs every .p file in a folder, and the results were taken over by file
+item's files; massacer ran every .p file in a folder, and the results were taken over by file
 name, so basic-short n10 ("Butch is crazy.") was judged against n9's "All boxers are slow."
 (2026-11-07). No Vampire binary is needed: massacer is replaced by a fake that reports what
 it ran.
@@ -20,6 +20,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import run_vampire
+from vampire_call import DiscourseVerdict
 
 
 def decided(filename):
@@ -30,11 +31,11 @@ def undecided(filename):
     return {"Filename": filename, "SZS Status": "Timeout", "Termination Reason": "Time limit"}
 
 
-def fake_massacer(folder_path, mode=None, timeout=None, vampire_path=None):
-    """One casc result per .p file in the folder; its status names the file's content."""
+def fake_massacer(folder_path, mode=None, timeout=None, vampire_path=None, filenames=None, cleanup=True):
+    """One casc result per .p file it is asked to run; its status names the file's content."""
     results = []
     for filename in sorted(os.listdir(folder_path)):
-        if filename.endswith(".p"):
+        if filename.endswith(".p") and (filenames is None or filename in filenames):
             with open(os.path.join(folder_path, filename)) as file:
                 content = file.read()
             results.append({"Filename": filename, "SZS Status": f"casc:{content}",
@@ -71,7 +72,14 @@ class CascRetryTest(unittest.TestCase):
         retried = self.retry(results, files)
 
         self.assertEqual([r["SZS Status"] for r in retried], ["casc:this item", "Theorem", "Theorem"])
-        self.assertEqual(sorted(os.listdir(retry_folder)), ["sem_info_pos_check.p"])
+        self.assertEqual(sorted(os.listdir(retry_folder)), ["sem_cons_pos_check.p", "sem_info_neg_check.p"],
+                         "only this call's file is removed again; the earlier run's are left alone")
+
+    def test_a_second_retry_into_the_folder_keeps_the_first_ones_result(self):
+        # Consistency and informativity are retried in separate calls into one folder.
+        first = self.retry([undecided("sem_cons_pos_check.p")], {"sem_cons_pos_check.p": "cons"})
+        second = self.retry([undecided("sem_info_pos_check.p")], {"sem_info_pos_check.p": "info"})
+        self.assertEqual([r["SZS Status"] for r in first + second], ["casc:cons", "casc:info"])
 
     def test_nothing_is_retried_when_fmb_decided_everything(self):
         results = [decided("sem_info_pos_check.p")]
@@ -93,7 +101,8 @@ class ItemFolderTest(unittest.TestCase):
                                 {"checks": {}, "assignment_id": "a1"}]}
         with mock.patch.object(run_vampire, "run_tptp_vampire_batch", side_effect=fake_batch), \
                 mock.patch.object(run_vampire, "_ensure_not_cancelled"), \
-                mock.patch.object(run_vampire, "discourse_checks", return_value=(True, True, True)), \
+                mock.patch.object(run_vampire, "discourse_checks",
+                                  return_value=DiscourseVerdict(True, True, True, "model", "model")), \
                 mock.patch.object(run_vampire, "generate_svg_glyph", return_value=""):
             for item_id in ("n9", "n10"):
                 run_vampire._run_tptp_item(item, "", "fof", run_vampire.FMB, 3, "tmp/run",

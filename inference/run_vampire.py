@@ -14,6 +14,7 @@ import vampire_runs
 
 
 from vampire_call import (generate_tptp_files, massacer, generate_svg_glyph, discourse_checks,
+                          informativity_needed, CONSISTENCY_CHECKS, INFORMATIVITY_CHECKS,
                           comment_line, CHECK_ROLES, translate_prolog_axioms, grammar_type_lines,
                           grammar_axiom_lines, wrap_hyphenated_words)
 from vampire_models import VampireRequest, VampireResponse, Context, Item, Check, VampireMultipleRequest
@@ -190,22 +191,60 @@ def run_tptp_vampire_batch(checks, axioms, logic_type, vampire_mode,
 
 
 def _run_check_files(generated, vampire_mode, max_duration, output_folder, fallback):
-    """Runs the four check files written to `output_folder` (`generated`: their contents, in
-    CHECK_ROLES order) and returns (proof files, results). A proof file is the .p file as
-    Vampire ran it, with the run's summary block (vampire_call.append_result_summary) -- the
-    same text a kept tmp file has; the generated text where Vampire wrote none (a cancel)."""
+    """Runs the check files written to `output_folder` (`generated`: their contents, in
+    CHECK_ROLES order) and returns (proof files, results). The consistency checks run first;
+    the informativity checks only when they do not show the reading inconsistent
+    (vampire_call.informativity_needed), so an inconsistent reading has two results. A proof
+    file is the .p file as Vampire ran it, with the run's summary block
+    (vampire_call.append_result_summary) -- the same text a kept tmp file has; the generated
+    text where Vampire wrote none (a cancel, or a check that was not run)."""
     files = dict(zip((f"sem_{name}.p" for name in CHECK_ROLES), generated))
-    results = massacer(output_folder, mode=vampire_mode,
-                       timeout=max_duration, vampire_path="bin")
+    skipped = set()
+    try:
+        results = _run_files(CONSISTENCY_CHECKS, files, vampire_mode, max_duration, output_folder, fallback)
+        if informativity_needed(results):
+            results += _run_files(INFORMATIVITY_CHECKS, files, vampire_mode, max_duration,
+                                  output_folder, fallback)
+        else:
+            skipped = {f"sem_{name}.p" for name in INFORMATIVITY_CHECKS}
+    finally:
+        if not KEEP_TPTP_FILES:
+            shutil.rmtree(output_folder, ignore_errors=True)
+    by_file = {result.get("Filename"): result for result in results}
+    proof_files = [NOT_RUN_NOTE + content if filename in skipped
+                   else (by_file.get(filename) or {}).get("Proof File") or content
+                   for filename, content in files.items()]
+    return proof_files, results
+
+
+# Heads a check's proof file when the check was not run.
+NOT_RUN_NOTE = "% Not run: the consistency checks show the reading inconsistent, so its informativity is not computed.\n"
+
+
+def _run_files(names, files, vampire_mode, max_duration, output_folder, fallback):
+    """Runs the checks `names` of the folder (fmb ones left undecided again with casc)."""
+    filenames = [f"sem_{name}.p" for name in names]
+    results = massacer(output_folder, mode=vampire_mode, timeout=max_duration,
+                       vampire_path="bin", filenames=filenames, cleanup=False)
     # A cancel kills the running process; what it left behind is not a verdict and must
     # not be recorded as one.
     _ensure_not_cancelled(None)
     if vampire_mode == FMB and fallback:
         results = _retry_undecided_with_casc(results, files, max_duration, output_folder)
-    by_file = {result.get("Filename"): result for result in results}
-    proof_files = [(by_file.get(filename) or {}).get("Proof File") or content
-                   for filename, content in files.items()]
-    return proof_files, results
+    return results
+
+
+def _check(results, proof_files, assignment_id=""):
+    """A reading's Check from its check results."""
+    verdict = discourse_checks(data=results)
+    return Check(glyph=generate_svg_glyph(results, verdict),
+                 consistent=verdict.consistent,
+                 informative=verdict.informative,
+                 relevant=verdict.relevant,
+                 consistency_evidence=verdict.consistency_evidence,
+                 informativity_evidence=verdict.informativity_evidence,
+                 proof_files=proof_files,
+                 assignment_id=assignment_id)
 
 
 def _undecided(result):
@@ -223,22 +262,33 @@ def _retry_undecided_with_casc(results, files, max_duration, output_folder):
     Each check fmb left undecided is run again with casc; its result, and its proof file's
     summary block, are casc's. `files`: each check file's generated content by file name.
 
-    The retry folder holds only this call's undecided checks: massacer runs every .p file in
-    it, and with VAMPIRE_KEEP_TPTP files of an earlier run stay on disk. Those used to be run
-    and taken over by file name, so an item got another item's verdicts (basic-short n10,
-    "Butch is crazy.", judged against "All boxers are slow.", 2026-11-07)."""
+    Only this call's undecided checks are run, each from its content in `files`: with
+    VAMPIRE_KEEP_TPTP files of an earlier run stay in the retry folder, and they used to be
+    run and taken over by file name, so an item got another item's verdicts (basic-short n10,
+    "Butch is crazy.", judged against "All boxers are slow.", 2026-11-07). The consistency
+    and the informativity checks are retried in separate calls into the same folder."""
     undecided = {result.get("Filename") for result in results if _undecided(result)}
     if not undecided:
         return results
     logger.info("fmb left %d of %d checks undecided; retrying them with casc", len(undecided), len(results))
     retry_folder = output_folder.rstrip("/") + "-casc"
-    shutil.rmtree(retry_folder, ignore_errors=True)
-    os.makedirs(retry_folder)
+    os.makedirs(retry_folder, exist_ok=True)
     for filename in undecided:
         with open(os.path.join(retry_folder, filename), "w") as file:
             file.write(files[filename])
     retried = {result.get("Filename"): result
-               for result in massacer(retry_folder, mode=CASC, timeout=max_duration, vampire_path="bin")}
+               for result in massacer(retry_folder, mode=CASC, timeout=max_duration, vampire_path="bin",
+                                      filenames=undecided, cleanup=False)}
+    if not KEEP_TPTP_FILES:
+        for filename in undecided:
+            try:
+                os.remove(os.path.join(retry_folder, filename))
+            except OSError:
+                pass
+        try:
+            os.rmdir(retry_folder)
+        except OSError:
+            pass
     _ensure_not_cancelled(None)
     return [retried.get(result.get("Filename"), result) if result.get("Filename") in undecided else result
             for result in results]
@@ -269,15 +319,8 @@ def _single_lfgxdrt_request(request, tmp_root, logic_type, vampire_mode, max_dur
             checks, axioms, logic_type, vampire_mode,
             max_duration, output_folder,
             _bundle_value(tptp_bundle, "context_tptp", "contextTptp"), fallback)
-        consistent, informative, relevant = discourse_checks(data=results)
-        svg_output = generate_svg_glyph(results)
-        current_checks.append(Check(
-            glyph=svg_output,
-            informative=informative,
-            consistent=consistent,
-            relevant=relevant,
-            proof_files=proof_files,
-            assignment_id=_bundle_value(tptp_bundle, "assignment_id", "assignmentId")))
+        current_checks.append(_check(results, proof_files,
+                                     _bundle_value(tptp_bundle, "assignment_id", "assignmentId")))
 
     return VampireResponse(
         context=[],
@@ -538,8 +581,9 @@ def _single_vampire_request(request, session_key):
                 )
                 logger.debug("Vampire Results: %s", results)
 
-                consistent, informative, maxim_of_relevance = discourse_checks(data=results)
-                logger.debug("Consistent: %s, Informative: %s, Relevant: %s",  consistent, informative, maxim_of_relevance)
+                check = _check(results, proof_files)
+                consistent, informative = check.consistent, check.informative
+                logger.debug("Consistent: %s, Informative: %s, Relevant: %s", consistent, informative, check.relevant)
 
                 #Placeholder code
                 if consistent and informative:
@@ -556,14 +600,10 @@ def _single_vampire_request(request, session_key):
                                           tptp=fof_hypothesis, box=printDRS(prolog, tmp_root=tmp_root))
                         if context not in new_context:
                             new_context.append(context)
-                            svg_output = generate_svg_glyph(results)
-                            check = Check(glyph=svg_output, informative=informative, consistent=consistent, relevant= maxim_of_relevance, proof_files=proof_files)
                             current_checks.append(check)
                 elif ctx not in new_context:
                     # Keep old context
                     new_context.append(ctx)
-                    svg_output = generate_svg_glyph(results)
-                    check = Check(glyph=svg_output, informative=informative, consistent=consistent, relevant=maxim_of_relevance, proof_files=proof_files)
                     current_checks.append(check)
 
         new_active_indices = [i for i in range(len(new_context))]
@@ -603,15 +643,8 @@ def _run_tptp_item(nli_item, axioms, logic_type, vampire_mode,
             tptp_checks, axioms, logic_type, vampire_mode,
             max_duration, branch_root,
             _bundle_value(tptp_bundle, "context_tptp", "contextTptp"), fallback)
-        consistent, informative, relevance = discourse_checks(data=results)
-        svg_output = generate_svg_glyph(results)
-        checks.append(Check(
-            glyph=svg_output,
-            informative=informative,
-            consistent=consistent,
-            relevant=relevance,
-            proof_files=proof_files,
-            assignment_id=_bundle_value(tptp_bundle, "assignment_id", "assignmentId")))
+        checks.append(_check(results, proof_files,
+                             _bundle_value(tptp_bundle, "assignment_id", "assignmentId")))
         branch_index += 1
         if on_branch:
             on_branch(checks)
@@ -835,11 +868,9 @@ def _multiple_vampire_request(request, session_key, run_id):
                             )
                             logger.debug("Vampire Results: %s", results)
 
-                            consistent, informative, maxim_of_relevance = discourse_checks(data=results)
-                            logger.debug("Consistent: %s, Informative: %s, Relevant: %s",  consistent, informative, maxim_of_relevance)
-
-                            svg_output = generate_svg_glyph(results)
-                            check = Check(glyph=svg_output, informative=informative, consistent=consistent, relevant=maxim_of_relevance, proof_files=proof_files)
+                            check = _check(results, proof_files)
+                            logger.debug("Consistent: %s, Informative: %s, Relevant: %s",
+                                         check.consistent, check.informative, check.relevant)
 
                             inference_checks.append(check)
                             inference_results[id] = inference_checks

@@ -1,11 +1,17 @@
-"""Discourse checks written with TPTP conjectures.
+"""The four discourse checks and their verdict (Blackburn & Bos; Session 4 of the course).
 
-info_pos_check and cons_neg_check are conjectures; Vampire then reports Theorem /
-CounterSatisfiable where the old all-axiom files gave Unsatisfiable / Satisfiable. These tests
-pin that both spellings of the same Vampire outcome give the same verdict. No Vampire binary
-is needed.
+T the context, h the hypothesis:
+  cons_pos  T & h      satisfiable -> consistent       cons_neg  T => ~h  valid -> inconsistent
+  info_pos  ~(T => h)  satisfiable -> informative      info_neg  T => h   valid -> uninformative
 
-Run from inference/:  python3 -m unittest tests.test_conjecture_checks
+The negative checks are TPTP conjectures, which Vampire negates: both checks of a property
+search the same clause set, Theorem is a refutation like Unsatisfiable and CounterSatisfiable
+a model like Satisfiable. An inconsistent reading's informativity is not computed.
+
+Most tests need no Vampire binary. VampireTest runs the checks for real and needs the vampire
+image (bin/vampire under the working directory); run there, from /vampire:
+    python3 -m unittest discover -s /path/to/inference/tests -p 'test_conjecture_checks.py'
+or from inference/ on the host for the rest:  python3 -m unittest tests.test_conjecture_checks
 """
 import importlib.util
 import os
@@ -16,26 +22,23 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from vampire_call import CHECK_ROLES, discourse_checks, generate_svg_glyph, generate_tptp_files
+from vampire_call import (CHECK_ROLES, DiscourseVerdict, discourse_checks, generate_svg_glyph,
+                          generate_tptp_files, informativity_needed)
 
 CHECK_NAMES = ["info_pos_check", "info_neg_check", "cons_pos_check", "cons_neg_check"]
-CONJECTURE_CHECKS = {"info_pos_check", "cons_neg_check"}
+CONJECTURE_CHECKS = {"info_neg_check", "cons_neg_check"}
 
-# The SZS status an all-axiom problem reports, and what the same clause set reports when the
-# check is a conjecture.
-SZS_AS_CONJECTURE = {"Satisfiable": "CounterSatisfiable", "Unsatisfiable": "Theorem"}
+MODEL = {"SZS Status": "Satisfiable", "Termination Reason": "Satisfiable", "Finite Model Found": "True"}
+COUNTER_MODEL = {"SZS Status": "CounterSatisfiable", "Termination Reason": "Satisfiable", "Finite Model Found": "True"}
+SATURATED = {"SZS Status": "Satisfiable", "Termination Reason": "Satisfiable", "Finite Model Found": "Unknown"}
+UNSAT = {"SZS Status": "Unsatisfiable", "Termination Reason": "Refutation", "Finite Model Found": "Unknown"}
+THEOREM = {"SZS Status": "Theorem", "Termination Reason": "Refutation", "Finite Model Found": "Unknown"}
+TIMEOUT = {"SZS Status": "Timeout", "Termination Reason": "Time limit", "Finite Model Found": "Unknown"}
+CONTRADICTORY = {"SZS Status": "ContradictoryAxioms", "Termination Reason": "Refutation", "Finite Model Found": "Unknown"}
 
 
-def result(name, satisfiable, conjecture_style):
-    szs = "Satisfiable" if satisfiable else "Unsatisfiable"
-    if conjecture_style and name in CONJECTURE_CHECKS:
-        szs = SZS_AS_CONJECTURE[szs]
-    return {
-        "Filename": f"sem_{name}.p",
-        "Termination Reason": "Satisfiable" if satisfiable else "Refutation",
-        "Finite Model Found": "True" if satisfiable else "Unknown",
-        "SZS Status": szs,
-    }
+def results(**statuses):
+    return [{"Filename": f"sem_{name}_check.p", **status} for name, status in statuses.items()]
 
 
 def roles(content):
@@ -46,18 +49,22 @@ class CheckRolesTest(unittest.TestCase):
     def test_validity_checks_are_conjectures(self):
         self.assertEqual({name for name, role in CHECK_ROLES.items() if role == "conjecture"},
                          CONJECTURE_CHECKS)
-        self.assertEqual(set(CHECK_ROLES), set(CHECK_NAMES))
+        self.assertEqual(list(CHECK_ROLES), CHECK_NAMES)
 
-    def test_legacy_writer_uses_the_roles(self):
+    def test_legacy_writer_uses_the_roles_and_the_formulas(self):
         with tempfile.TemporaryDirectory() as folder:
             generate_tptp_files("dog(a)", "bark(a)", output_folder=folder)
             for name in CHECK_NAMES:
                 with open(os.path.join(folder, f"sem_{name}.p")) as file:
-                    file_roles = roles(file.read())
+                    content = file.read()
+                file_roles = roles(content)
                 self.assertEqual(file_roles[name], CHECK_ROLES[name], name)
-                # A conjecture check carries the context as its own axiom.
-                if name in CONJECTURE_CHECKS:
+                if name != "cons_pos_check":
                     self.assertEqual(file_roles.get("context"), "axiom", name)
+            with open(os.path.join(folder, "sem_info_pos_check.p")) as file:
+                self.assertIn("info_pos_check, axiom, ~((dog(a)) => (bark(a))))", file.read())
+            with open(os.path.join(folder, "sem_info_neg_check.p")) as file:
+                self.assertIn("info_neg_check, conjecture, ((dog(a)) => (bark(a))))", file.read())
 
     @unittest.skipUnless(importlib.util.find_spec("fastapi"), "run_vampire needs the service deps")
     def test_lfgxdrt_writer_uses_the_roles(self):
@@ -73,32 +80,140 @@ class CheckRolesTest(unittest.TestCase):
 
 
 class VerdictTest(unittest.TestCase):
-    def test_conjecture_statuses_give_the_old_verdicts(self):
-        # Every satisfiable/unsatisfiable combination over the four checks.
-        for mask in range(16):
-            outcome = {name: bool(mask & (1 << i)) for i, name in enumerate(CHECK_NAMES)}
-            old = [result(name, sat, conjecture_style=False) for name, sat in outcome.items()]
-            new = [result(name, sat, conjecture_style=True) for name, sat in outcome.items()]
-            self.assertEqual(discourse_checks(new), discourse_checks(old), outcome)
-            self.assertNotIn("?", generate_svg_glyph(new), outcome)
+    """The evidence table: what each combination of check outcomes says."""
 
-    def test_contradictory_axioms_counts_as_a_refutation(self):
-        data = [result(name, False, conjecture_style=True) for name in CHECK_NAMES]
-        for check in data:
-            if check["Filename"].startswith("sem_info_pos"):
-                check["SZS Status"] = "ContradictoryAxioms"
+    def verdict(self, **statuses):
+        return discourse_checks(results(**statuses))
+
+    def test_neutral_with_models(self):
+        self.assertEqual(self.verdict(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=MODEL, info_neg=COUNTER_MODEL),
+                         DiscourseVerdict(True, True, False, "model", "model"))
+
+    def test_entailment_is_a_refuted_informativity(self):
+        self.assertEqual(self.verdict(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=UNSAT, info_neg=THEOREM),
+                         DiscourseVerdict(True, False, False, "model", "refuted"))
+
+    def test_an_inconsistent_reading_skips_informativity(self):
+        self.assertEqual(self.verdict(cons_pos=UNSAT, cons_neg=THEOREM),
+                         DiscourseVerdict(False, None, False, "refuted", "skipped"))
+
+    def test_either_check_of_a_property_decides_it(self):
+        # The two checks search the same clause set: one refutation is a refutation.
+        self.assertEqual(self.verdict(cons_pos=TIMEOUT, cons_neg=THEOREM).consistency_evidence, "refuted")
+        self.assertFalse(self.verdict(cons_pos=UNSAT, cons_neg=TIMEOUT).consistent)
+        verdict = self.verdict(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=TIMEOUT, info_neg=THEOREM)
+        self.assertEqual((verdict.informative, verdict.informativity_evidence), (False, "refuted"))
+        verdict = self.verdict(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=TIMEOUT, info_neg=COUNTER_MODEL)
+        self.assertEqual((verdict.informative, verdict.informativity_evidence), (True, "model"))
+
+    def test_satisfiable_without_a_model_is_saturation(self):
+        verdict = self.verdict(cons_pos=SATURATED, cons_neg=TIMEOUT, info_pos=SATURATED, info_neg=TIMEOUT)
+        self.assertEqual(verdict, DiscourseVerdict(True, True, False, "saturation", "saturation"))
+
+    def test_undecided_is_assumed_consistent_and_informative(self):
+        self.assertEqual(self.verdict(cons_pos=TIMEOUT, cons_neg=TIMEOUT, info_pos=TIMEOUT, info_neg=TIMEOUT),
+                         DiscourseVerdict(True, True, True, "assumed", "assumed"))
+
+    def test_a_model_and_a_refutation_of_one_clause_set_is_a_logged_conflict(self):
         with self.assertLogs("vampire_call", level="WARNING") as logs:
-            verdict = discourse_checks(data)
-        self.assertEqual(verdict, discourse_checks(
-            [result(name, False, conjecture_style=False) for name in CHECK_NAMES]))
+            verdict = self.verdict(cons_pos=MODEL, cons_neg=THEOREM, info_pos=MODEL, info_neg=THEOREM)
+        self.assertEqual(verdict, DiscourseVerdict(True, None, False, "conflict", "conflict"))
+        self.assertEqual(sum("disagree" in line for line in logs.output), 2)
+
+    def test_a_contradictory_context_is_its_own_evidence(self):
+        with self.assertLogs("vampire_call", level="WARNING") as logs:
+            verdict = self.verdict(cons_pos=UNSAT, cons_neg=CONTRADICTORY)
+        self.assertEqual(verdict, DiscourseVerdict(False, None, False, "contradictory_context", "skipped"))
         self.assertTrue(any("inconsistent on their own" in line for line in logs.output))
 
-    def test_unmapped_status_is_logged(self):
-        data = [result(name, True, conjecture_style=True) for name in CHECK_NAMES]
-        data[0]["SZS Status"] = "GaveUp"
+    def test_conjecture_and_axiom_spellings_of_an_outcome_agree(self):
+        for satisfiable in (True, False):
+            axiom_style = MODEL if satisfiable else UNSAT
+            conjecture_style = COUNTER_MODEL if satisfiable else THEOREM
+            self.assertEqual(self.verdict(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=axiom_style, info_neg=axiom_style),
+                             self.verdict(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=axiom_style, info_neg=conjecture_style))
+
+    def test_an_unexpected_status_is_logged(self):
+        data = results(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=MODEL, info_neg=COUNTER_MODEL)
+        data[0]["SZS Status"] = "InputError"
         with self.assertLogs("vampire_call", level="WARNING") as logs:
             discourse_checks(data)
-        self.assertTrue(any("GaveUp" in line for line in logs.output))
+        self.assertTrue(any("InputError" in line for line in logs.output))
+
+    def test_informativity_is_needed_unless_the_reading_is_shown_inconsistent(self):
+        self.assertFalse(informativity_needed(results(cons_pos=UNSAT, cons_neg=THEOREM)))
+        self.assertFalse(informativity_needed(results(cons_pos=TIMEOUT, cons_neg=CONTRADICTORY)))
+        self.assertTrue(informativity_needed(results(cons_pos=MODEL, cons_neg=COUNTER_MODEL)))
+        self.assertTrue(informativity_needed(results(cons_pos=TIMEOUT, cons_neg=TIMEOUT)))
+
+
+class GlyphTest(unittest.TestCase):
+    def rows(self, svg):
+        return re.findall(r"<g><title>(.*?)</title>(.*?)</g>", svg)
+
+    def test_rows_are_c_plus_c_minus_i_plus_i_minus(self):
+        data = results(info_neg=THEOREM, info_pos=UNSAT, cons_neg=COUNTER_MODEL, cons_pos=MODEL)
+        svg = generate_svg_glyph(data, discourse_checks(data))
+        rows = self.rows(svg)
+        self.assertEqual([title.split(" ")[0] for title, _ in rows], ["+", "-", "+", "-"])
+        self.assertIn("T ∧ h satisfiable?", rows[0][0])
+        self.assertIn("T → h valid?", rows[3][0])
+        # Green where the property holds (consistent), red where it fails (uninformative).
+        self.assertNotIn('fill="red"', rows[0][1] + rows[1][1])
+        self.assertNotIn('fill="green"', rows[2][1] + rows[3][1])
+        self.assertIn('fill="red"', rows[2][1])
+        self.assertIn('fill="red"', rows[3][1])
+        self.assertIn("<title>consistency: model; informativity: refuted</title>", svg)
+        self.assertNotIn("?</text>", svg)
+
+    def test_an_inconsistent_readings_informativity_rows_are_grey_dashes(self):
+        data = results(cons_pos=UNSAT, cons_neg=THEOREM)
+        rows = self.rows(generate_svg_glyph(data, discourse_checks(data)))
+        self.assertEqual(len(rows), 4)
+        for title, cells in rows[2:]:
+            self.assertIn("not checked: inconsistent reading", title)
+            self.assertEqual(cells.count("–</text>"), 3)
+            self.assertNotIn("▲", cells)
+            self.assertNotIn("▼", cells)
+
+    def test_every_status_combination_draws_known_symbols(self):
+        statuses = [MODEL, COUNTER_MODEL, SATURATED, UNSAT, THEOREM, TIMEOUT, CONTRADICTORY]
+        for status in statuses:
+            data = results(cons_pos=status, cons_neg=status, info_pos=status, info_neg=status)
+            self.assertNotIn("?</text>", generate_svg_glyph(data, discourse_checks(data)), status)
+
+
+VAMPIRE = os.path.join("bin", "vampire")
+
+
+@unittest.skipUnless(os.path.exists(VAMPIRE) and importlib.util.find_spec("fastapi"),
+                     "needs the vampire image (bin/vampire, service deps)")
+class VampireTest(unittest.TestCase):
+    """The slides' examples through the whole gated path, with real Vampire runs."""
+
+    CASES = [
+        # (context, hypothesis, consistent, informative, NLI label)
+        ("happy(mia)", "~happy(mia)", False, None, "contradiction"),
+        ("happy(mia)", "happy(mia)", True, False, "entailment"),
+        ("happy(mia)", "married(mia)", True, True, "neutral"),
+        ("(car(peter) | moto(peter)) & money(peter) & (money(peter) => moto(peter))", "moto(peter)",
+         True, False, "entailment"),
+        ("(car(peter) | moto(peter)) & money(peter)", "moto(peter)", True, True, "neutral"),
+        ("![X]: (boxer(X) => slow(X)) & boxer(butch)", "~slow(butch)", False, None, "contradiction"),
+    ]
+
+    def test_examples(self):
+        import run_vampire
+        for mode in (run_vampire.FMB, run_vampire.CASC):
+            for context, hypothesis, consistent, informative, label in self.CASES:
+                with tempfile.TemporaryDirectory() as folder:
+                    _, data = run_vampire.run_vampire_batch(context, hypothesis, "", "fof", mode, 5,
+                                                            os.path.join(folder, "run"))
+                verdict = discourse_checks(data)
+                what = f"{mode} {context} / {hypothesis} ({label})"
+                self.assertEqual((verdict.consistent, verdict.informative), (consistent, informative), what)
+                self.assertEqual(len(data), 4 if consistent else 2, what)
+                self.assertNotIn("conflict", (verdict.consistency_evidence, verdict.informativity_evidence), what)
 
 
 if __name__ == "__main__":

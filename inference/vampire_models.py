@@ -51,9 +51,16 @@ class VampireNLI(BaseModel):
 
 class Check(BaseModel):
     glyph: str
-    informative: bool
+    # None when not computed: an inconsistent reading's informativity is not checked
+    # (informativity_evidence 'skipped'), and a conflict between its two checks is no verdict.
+    informative: Optional[bool]
     consistent: bool
     relevant: bool
+    # What the verdict rests on (vampire_call.discourse_checks): consistency 'model',
+    # 'saturation', 'refuted', 'assumed', 'conflict', 'contradictory_context'; informativity
+    # 'model', 'saturation', 'refuted', 'assumed', 'conflict', 'skipped'.
+    consistency_evidence: str = ""
+    informativity_evidence: str = ""
     proof_files: List[str]
     semantic_svg: str = ""
     # Echoed back from the submitted tptp_checks bundle so a client can pair a verdict with
