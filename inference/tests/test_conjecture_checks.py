@@ -216,15 +216,18 @@ class GridGlyphTest(unittest.TestCase):
         self.assertEqual(self.symbols(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=MODEL, info_neg=COUNTER_MODEL),
                          "▲▼▲▼", "neutral")
         self.assertEqual(self.symbols(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=UNSAT, info_neg=THEOREM),
-                         "▲▼▼▲", "entailment")
-        self.assertEqual(self.symbols(cons_pos=UNSAT, cons_neg=THEOREM), "▼▲––", "contradiction")
+                         "▲▼▽▲", "entailment")
+        self.assertEqual(self.symbols(cons_pos=UNSAT, cons_neg=THEOREM), "▽▲––", "contradiction")
         titles = [title.split(" ")[0] for title, _ in self.cells(cons_pos=MODEL, cons_neg=COUNTER_MODEL,
                                                                  info_pos=MODEL, info_neg=COUNTER_MODEL)]
         self.assertEqual(titles, ["C+", "C-", "I+", "I-"])
 
-    def test_a_model_without_a_finite_model_is_hollow(self):
+    def test_only_the_positive_checks_use_fill_filled_for_a_finite_model(self):
+        # The positive checks expect a model: hollow when satisfiable without a finite model,
+        # and when refuted. The negative checks expect a refutation and are always filled.
         self.assertEqual(self.symbols(cons_pos=SATURATED, cons_neg=dict(COUNTER_MODEL, **{"Finite Model Found": "Unknown"}),
-                                      info_pos=SATURATED, info_neg=TIMEOUT), "△▽△■")
+                                      info_pos=SATURATED, info_neg=TIMEOUT), "△▼△■")
+        self.assertEqual(self.symbols(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=UNSAT, info_neg=THEOREM)[2:], "▽▲")
 
     def test_a_cell_names_vampires_literal_answer(self):
         title = self.cells(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=UNSAT, info_neg=THEOREM)[3][0]

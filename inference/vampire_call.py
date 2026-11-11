@@ -646,9 +646,12 @@ GRID_CELLS = [
 
 
 def grid_cell(result, negative):
-    """(symbol, colour, filled, what it says) for one check: green \u25b2 its test succeeded,
-    red \u25bc it failed; hollow (\u25b3 \u25bd) where the answer is a satisfiable clause set without a
-    finite model (saturation); yellow \u25a0 time limit, \u25cf no answer; grey \u2013 not run."""
+    """(symbol, colour, filled, what it says) for one check. Direction and colour are the
+    test's outcome: green \u25b2 succeeded, red \u25bc failed. Fill is used only by the positive
+    checks, the two that expect a model (Blackburn & Bos's model builder): filled when a
+    finite model was found, hollow (\u25b3 \u25bd) otherwise -- satisfiable by saturation, or refuted.
+    The negative checks expect a refutation and are always filled. Yellow \u25a0 time limit,
+    \u25cf no answer; grey \u2013 not run."""
     if result is None:
         return "\u2013", "#9e9e9e", True, "not run: inconsistent reading"
     status = clause_set_status(result)
@@ -656,12 +659,14 @@ def grid_cell(result, negative):
         timed_out = (result.get("SZS Status") == "Timeout"
                      or result.get("Termination Reason") in ("Timeout", "Time limit"))
         return ("\u25a0", "#e0b000", True, "time limit") if timed_out else ("\u25cf", "#e0b000", True, "no answer")
-    if status in ("unsat", "contradictory_axioms"):
-        return ("\u25b2", "green", True, "succeeded") if negative else ("\u25bc", "red", True, "failed")
-    model = result.get("Finite Model Found") == "True"
+    refuted = status in ("unsat", "contradictory_axioms")
     if negative:
-        return ("\u25bc", "red", True, "failed") if model else ("\u25bd", "red", False, "failed (no finite model)")
-    return ("\u25b2", "green", True, "succeeded") if model else ("\u25b3", "green", False, "succeeded (no finite model)")
+        return ("\u25b2", "green", True, "succeeded") if refuted else ("\u25bc", "red", True, "failed")
+    if refuted:
+        return "\u25bd", "red", False, "failed (refuted, no model)"
+    if result.get("Finite Model Found") == "True":
+        return "\u25b2", "green", True, "succeeded"
+    return "\u25b3", "green", False, "succeeded (satisfiable, no finite model)"
 
 
 def _mode_of(result):
@@ -678,7 +683,7 @@ def generate_grid_glyph(data, verdict=None):
     literal answer; the glyph's own title names the verdict's evidence.
     """
     by_name = results_by_check(data)
-    padding, label_width, header_height, cell = 4, 14, 11, 18
+    padding, label_width, header_height, cell = 6, 20, 20, 27
     width = padding * 2 + label_width + cell * 2
     height = padding * 2 + header_height + cell * 2
 
@@ -688,11 +693,11 @@ def generate_grid_glyph(data, verdict=None):
                 f'informativity: {escape(verdict.informativity_evidence)}</title>')
     for column, sign in enumerate(("+", "\u2212")):
         x = padding + label_width + cell * column + cell // 2
-        svg += (f'<text x="{x}" y="{padding + header_height - 2}" font-size="10" fill="black" '
+        svg += (f'<text x="{x}" y="{padding + header_height - 3}" font-size="14" fill="black" '
                 f'text-anchor="middle">{sign}</text>')
     for row, label in enumerate(("C", "I")):
         y = padding + header_height + cell * row + cell // 2
-        svg += (f'<text x="{padding + label_width // 2}" y="{y}" font-size="13" fill="black" font-weight="bold" '
+        svg += (f'<text x="{padding + label_width // 2}" y="{y}" font-size="19" fill="black" font-weight="bold" '
                 f'text-anchor="middle" dominant-baseline="middle">{label}</text>')
     for index, (prop, name, sign, question, success) in enumerate(GRID_CELLS):
         row, column = divmod(index, 2)
@@ -704,8 +709,8 @@ def generate_grid_glyph(data, verdict=None):
             f" \u00b7 {result.get('SZS Status')} / {result.get('Termination Reason')} / "
             f"finite model: {result.get('Finite Model Found')}" + (f" / {_mode_of(result)}" if _mode_of(result) else ""))
         tooltip = f"{prop}{sign} {question} {outcome}" + (f" ({success})" if outcome == "succeeded" else "") + raw
-        stroke = ' stroke="black" stroke-width="1.5"' if filled and symbol in "\u25b2\u25bc\u25a0\u25cf" else ""
-        svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="16" fill="{color}"{stroke} '
+        stroke = ' stroke="black" stroke-width="2"' if filled and symbol in "\u25b2\u25bc\u25a0\u25cf" else ""
+        svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="24" fill="{color}"{stroke} '
                 f'text-anchor="middle" dominant-baseline="middle">{symbol}</text></g>')
     svg += "</svg>"
     return svg
