@@ -682,16 +682,20 @@ def generate_grid_glyph(data, verdict=None):
     a cell names its formula, the outcome and Vampire's literal answer; the glyph's own title
     names the verdict's evidence.
 
-    Lines: only the two thick dashed ones separating the labels from the board, edge to edge.
-    No padding.
+    Lines: only the two thick dashed ones separating the labels from the board, across the
+    grid. A margin keeps neighbouring glyphs apart.
     """
     by_name = results_by_check(data)
     # Nine squares of one size: the labels' row and column are as large as the board's fields.
-    cell = 30
+    cell, margin = 30, 6
     left = top = cell
     width = height = cell * 3
 
-    svg = f'<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">'
+    # Empty space around the grid, so glyphs side by side (an ambiguous sentence's readings)
+    # stay apart; the grid is drawn inside it.
+    size = width + 2 * margin
+    svg = (f'<svg width="{size}" height="{size}" xmlns="http://www.w3.org/2000/svg">'
+           f'<g transform="translate({margin},{margin})">')
     if verdict is not None:
         svg += (f'<title>consistency: {escape(verdict.consistency_evidence)}; '
                 f'informativity: {escape(verdict.informativity_evidence)}</title>')
@@ -728,7 +732,7 @@ def generate_grid_glyph(data, verdict=None):
             y += 2
         svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="22" fill="{color}"{stroke} '
                 f'text-anchor="middle" dominant-baseline="middle">{symbol}</text></g>')
-    svg += "</svg>"
+    svg += "</g></svg>"
     return svg
 
 
