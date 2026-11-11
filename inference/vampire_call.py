@@ -705,11 +705,14 @@ def generate_grid_glyph(data, verdict=None):
     left, top = padding + label_width, padding + header_height
     svg += (f'<rect x="{left}" y="{top}" width="{cell}" height="{cell * 2}" fill="#dbeafe">'
             f'<title>+ checks: model building (they expect a model)</title></rect>')
-    for k in range(3):
-        svg += (f'<line x1="{left + cell * k}" y1="{top}" x2="{left + cell * k}" y2="{top + cell * 2}" '
-                f'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"/>')
-        svg += (f'<line x1="{left}" y1="{top + cell * k}" x2="{left + cell * 2}" y2="{top + cell * k}" '
-                f'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"/>')
+    # Between the fields: thin dashes. Around the board: thick dashes. Around the whole glyph
+    # (labels included): a thick solid line, drawn last so it is not covered.
+    svg += (f'<line x1="{left + cell}" y1="{top}" x2="{left + cell}" y2="{top + cell * 2}" '
+            f'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"/>')
+    svg += (f'<line x1="{left}" y1="{top + cell}" x2="{left + cell * 2}" y2="{top + cell}" '
+            f'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"/>')
+    svg += (f'<rect x="{left}" y="{top}" width="{cell * 2}" height="{cell * 2}" fill="none" '
+            f'stroke="#424242" stroke-width="2" stroke-dasharray="5,3"/>')
     for index, (prop, name, sign, question, success) in enumerate(GRID_CELLS):
         row, column = divmod(index, 2)
         result = by_name.get(name)
@@ -726,6 +729,8 @@ def generate_grid_glyph(data, verdict=None):
             y += 2
         svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="22" fill="{color}"{stroke} '
                 f'text-anchor="middle" dominant-baseline="middle">{symbol}</text></g>')
+    svg += (f'<rect x="1" y="1" width="{width - 2}" height="{height - 2}" fill="none" '
+            f'stroke="black" stroke-width="2"/>')
     svg += "</svg>"
     return svg
 
