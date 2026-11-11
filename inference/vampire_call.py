@@ -675,50 +675,53 @@ def _mode_of(result):
 
 def generate_grid_glyph(data, verdict=None):
     """
-    The four checks as a 2 x 2 grid: a row per property (C consistency, I informativity), the
-    positive check (+) left, the negative one (-) right. Each cell draws its own test's
-    outcome (grid_cell), so where both checks of a property are decided the row reads one
-    success and one failure. Hovering a cell names its formula, the outcome and Vampire's
-    literal answer; the glyph's own title names the verdict's evidence.
+    The four checks as a 2 x 2 board in a 3 x 3 grid: a row per property (C consistency, I
+    informativity), the positive check (+) left, the negative one (-) right, with the labels
+    in the first row and column. Each cell draws its own test's outcome (grid_cell), so where
+    both checks of a property are decided the row reads one success and one failure. Hovering
+    a cell names its formula, the outcome and Vampire's literal answer; the glyph's own title
+    names the verdict's evidence.
+
+    Lines: a thick solid frame around the whole grid, which is also the board's right and
+    bottom edge; thick dashes for the board's top and left edge, against the labels; thin
+    dashes between its four fields. No padding: the frame is the glyph's edge.
     """
     by_name = results_by_check(data)
-    padding, label_width, header_height, cell = 6, 20, 22, 30
-    width = padding * 2 + label_width + cell * 2
-    height = padding * 2 + header_height + cell * 2
+    border, label_width, header_height, cell = 2, 20, 22, 30
+    left, top = border + label_width, border + header_height
+    width = left + cell * 2 + border
+    height = top + cell * 2 + border
 
     svg = f'<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">'
     if verdict is not None:
         svg += (f'<title>consistency: {escape(verdict.consistency_evidence)}; '
                 f'informativity: {escape(verdict.informativity_evidence)}</title>')
+    # The + column is tinted: its checks are the two that expect a model (model building).
+    svg += (f'<rect x="{left}" y="{top}" width="{cell}" height="{cell * 2}" fill="#dbeafe">'
+            f'<title>+ checks: model building (they expect a model)</title></rect>')
     headers = (("+", "+ checks: model building (they expect a model)"),
                ("\u2212", "\u2212 checks: validity (they expect a refutation)"))
     for column, (sign, title) in enumerate(headers):
-        x = padding + label_width + cell * column + cell // 2
-        svg += (f'<text x="{x}" y="{padding + header_height - 4}" font-size="18" font-weight="bold" fill="black" '
+        x = left + cell * column + cell // 2
+        svg += (f'<text x="{x}" y="{top - 5}" font-size="18" font-weight="bold" fill="black" '
                 f'text-anchor="middle"><title>{escape(title)}</title>{sign}</text>')
     for row, label in enumerate(("C", "I")):
-        y = padding + header_height + cell * row + cell // 2
-        svg += (f'<text x="{padding + label_width // 2}" y="{y}" font-size="19" fill="black" font-weight="bold" '
+        y = top + cell * row + cell // 2
+        svg += (f'<text x="{border + label_width // 2}" y="{y}" font-size="19" fill="black" font-weight="bold" '
                 f'text-anchor="middle" dominant-baseline="middle">{label}</text>')
-    # The cells as a board: dashed lines around and between them. The + column is tinted: its
-    # checks are the two that expect a model (model building).
-    left, top = padding + label_width, padding + header_height
-    svg += (f'<rect x="{left}" y="{top}" width="{cell}" height="{cell * 2}" fill="#dbeafe">'
-            f'<title>+ checks: model building (they expect a model)</title></rect>')
-    # Between the fields: thin dashes. Around the board: thick dashes. Around the whole glyph
-    # (labels included): a thick solid line, drawn last so it is not covered.
-    svg += (f'<line x1="{left + cell}" y1="{top}" x2="{left + cell}" y2="{top + cell * 2}" '
-            f'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"/>')
-    svg += (f'<line x1="{left}" y1="{top + cell}" x2="{left + cell * 2}" y2="{top + cell}" '
-            f'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"/>')
-    svg += (f'<rect x="{left}" y="{top}" width="{cell * 2}" height="{cell * 2}" fill="none" '
-            f'stroke="#424242" stroke-width="2" stroke-dasharray="5,3"/>')
+    right, bottom = left + cell * 2, top + cell * 2
+    thin = 'stroke="#757575" stroke-width="1" stroke-dasharray="3,2"'
+    thick = 'stroke="#424242" stroke-width="2" stroke-dasharray="5,3"'
+    svg += f'<line x1="{left + cell}" y1="{top}" x2="{left + cell}" y2="{bottom}" {thin}/>'
+    svg += f'<line x1="{left}" y1="{top + cell}" x2="{right}" y2="{top + cell}" {thin}/>'
+    svg += f'<line x1="{left}" y1="{top}" x2="{right}" y2="{top}" {thick}/>'
+    svg += f'<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" {thick}/>'
     for index, (prop, name, sign, question, success) in enumerate(GRID_CELLS):
         row, column = divmod(index, 2)
         result = by_name.get(name)
         symbol, color, filled, outcome = grid_cell(result, sign == "-")
-        x = padding + label_width + cell * column + cell // 2
-        y = padding + header_height + cell * row + cell // 2
+        x = left + cell * column + cell // 2
+        y = top + cell * row + cell // 2
         raw = "" if result is None else (
             f" \u00b7 {result.get('SZS Status')} / {result.get('Termination Reason')} / "
             f"finite model: {result.get('Finite Model Found')}" + (f" / {_mode_of(result)}" if _mode_of(result) else ""))
@@ -729,8 +732,9 @@ def generate_grid_glyph(data, verdict=None):
             y += 2
         svg += (f'<g><title>{escape(tooltip)}</title><text x="{x}" y="{y}" font-size="22" fill="{color}"{stroke} '
                 f'text-anchor="middle" dominant-baseline="middle">{symbol}</text></g>')
-    svg += (f'<rect x="1" y="1" width="{width - 2}" height="{height - 2}" fill="none" '
-            f'stroke="black" stroke-width="2"/>')
+    # The frame, drawn last: the glyph's edge, and the board's right and bottom edge.
+    svg += (f'<rect x="{border / 2}" y="{border / 2}" width="{width - border}" height="{height - border}" '
+            f'fill="none" stroke="black" stroke-width="{border}"/>')
     svg += "</svg>"
     return svg
 
