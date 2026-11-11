@@ -47,6 +47,11 @@ RUN mkdir -p /vampire/bin && \
 # Install the Python bridge without retaining pip's download cache.
 RUN pip install --no-cache-dir -U pyswip
 
+# The Python libraries before the code: a code change then rebuilds only the COPY layers below
+# instead of reinstalling every requirement.
+COPY inference/requirements.txt /vampire/
+RUN pip install --no-cache-dir -r requirements.txt
+
 # Copy the inference Python script and related files
 COPY inference/run_vampire.py /vampire/
 COPY inference/vampire_call.py /vampire/
@@ -57,11 +62,6 @@ COPY inference/vampire_runs.py /vampire/
 COPY inference/logging_config.py /vampire/
 # gzip both ways; shared with the redis image (Redis/ is copied whole there).
 COPY Redis/http_compression.py /vampire/
-
-COPY inference/requirements.txt /vampire/
-
-# Install the required Python libraries
-RUN pip install --no-cache-dir -r requirements.txt
 
 # copy boxer files to vampire
 COPY BB-DRT/boxer /vampire/boxer
