@@ -170,9 +170,9 @@ CASC = ["--mode", "casc"]
 
 def vampire_settings(preferences):
     """(logic type, Vampire mode, time limit in s, fallback) from a request's
-    vampire_preferences. Model building runs fof checks with finite model building, everything
-    else runs casc. `allow_fallback` (default on) lets a check fmb leaves undecided run again
-    with casc (_retry_undecided_with_casc)."""
+    vampire_preferences. Model building runs fof's positive checks with finite model building
+    (_run_files), everything else runs casc. `allow_fallback` (default on) lets a check fmb
+    leaves undecided run again with casc (_retry_undecided_with_casc)."""
     preferences = preferences or {}
     logic_type = "fof" if str(preferences.get('logic_type', 0)) == '0' else "tff"
     model_building = preferences.get('model_building') is True
@@ -222,16 +222,27 @@ NOT_RUN_NOTE = "% Not run: the consistency checks show the reading inconsistent,
 
 
 def _run_files(names, files, vampire_mode, max_duration, output_folder, fallback):
-    """Runs the checks `names` of the folder (fmb ones left undecided again with casc)."""
-    filenames = [f"sem_{name}.p" for name in names]
-    results = massacer(output_folder, mode=vampire_mode, timeout=max_duration,
-                       vampire_path="bin", filenames=filenames, cleanup=False)
-    # A cancel kills the running process; what it left behind is not a verdict and must
-    # not be recorded as one.
-    _ensure_not_cancelled(None)
-    if vampire_mode == FMB and fallback:
+    """Runs the checks `names` of the folder. With model building (fmb) only the positive
+    checks -- the two that expect a model -- run with fmb, and with the fallback those it
+    leaves undecided again with casc; the negative checks expect a refutation and run with
+    casc right away (fmb proves unsatisfiability only by ruling out every domain size)."""
+    def run(mode, selected):
+        if not selected:
+            return []
+        found = massacer(output_folder, mode=mode, timeout=max_duration, vampire_path="bin",
+                         filenames=[f"sem_{name}.p" for name in selected], cleanup=False)
+        # A cancel kills the running process; what it left behind is not a verdict and must
+        # not be recorded as one.
+        _ensure_not_cancelled(None)
+        return found
+
+    if vampire_mode != FMB:
+        return run(vampire_mode, names)
+    positive = [name for name in names if name.endswith("_pos_check")]
+    results = run(FMB, positive)
+    if fallback:
         results = _retry_undecided_with_casc(results, files, max_duration, output_folder)
-    return results
+    return results + run(CASC, [name for name in names if name not in positive])
 
 
 def _check(results, proof_files, assignment_id=""):
