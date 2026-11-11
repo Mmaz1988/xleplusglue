@@ -645,9 +645,13 @@ GRID_CELLS = [
 ]
 
 
+# Succeeded is blue, not green: red/green is the pair most colour vision deficiencies merge.
+GRID_SUCCESS_COLOUR = "#1565c0"
+
+
 def grid_cell(result, negative):
     """(symbol, colour, filled, what it says) for one check. Direction and colour are the
-    test's outcome: green \u25b2 succeeded, red \u25bc failed. Filled is a decisive answer; hollow
+    test's outcome: blue \u25b2 succeeded, red \u25bc failed. Filled is a decisive answer; hollow
     \u25b3 is the one weak answer, a positive check (one of the two that expect a model) found
     satisfiable without a finite model (saturation). Yellow \u25a0 time limit, \u25cf no answer;
     grey \u2013 not run."""
@@ -660,12 +664,12 @@ def grid_cell(result, negative):
         return ("\u25a0", "#e0b000", True, "time limit") if timed_out else ("\u25cf", "#e0b000", True, "no answer")
     refuted = status in ("unsat", "contradictory_axioms")
     if negative:
-        return ("\u25b2", "green", True, "succeeded") if refuted else ("\u25bc", "red", True, "failed")
+        return ("\u25b2", GRID_SUCCESS_COLOUR, True, "succeeded") if refuted else ("\u25bc", "red", True, "failed")
     if refuted:
         return "\u25bc", "red", True, "failed (refuted)"
     if result.get("Finite Model Found") == "True":
-        return "\u25b2", "green", True, "succeeded"
-    return "\u25b3", "green", False, "succeeded (satisfiable, no finite model)"
+        return "\u25b2", GRID_SUCCESS_COLOUR, True, "succeeded"
+    return "\u25b3", GRID_SUCCESS_COLOUR, False, "succeeded (satisfiable, no finite model)"
 
 
 def _mode_of(result):
@@ -699,10 +703,16 @@ def generate_grid_glyph(data, verdict=None):
     if verdict is not None:
         svg += (f'<title>consistency: {escape(verdict.consistency_evidence)}; '
                 f'informativity: {escape(verdict.informativity_evidence)}</title>')
-    # The + column is tinted: its checks are the two that expect a model (model building).
-    svg += (f'<rect x="{left}" y="{top}" width="{cell}" height="{cell * 2}" fill="#dbeafe">'
-            f'<title>+ checks: model building (they expect a model)</title></rect>')
-    headers = (("+", "+ checks: model building (they expect a model)"),
+    # The corner square: M when finite model building (fmb) ran on any of the checks -- also
+    # one a casc retry decided after fmb left it open (its "FMB Ran" mark, run_vampire).
+    fmb = [prop + sign for prop, name, sign, _, _ in GRID_CELLS
+           if name in by_name and (_mode_of(by_name[name]) == "fmb" or by_name[name].get("FMB Ran"))]
+    corner = ("model building (fmb) ran: " + ", ".join(fmb)) if fmb else "no model building: casc only"
+    svg += (f'<g><title>{escape(corner)}</title><rect x="0" y="0" width="{cell}" height="{cell}" fill="white" '
+            f'fill-opacity="0"/>' + (f'<text x="{cell // 2}" y="{cell // 2}" font-size="17" font-weight="bold" '
+                                     f'fill="black" text-anchor="middle" dominant-baseline="middle">M</text>'
+                                     if fmb else "") + '</g>')
+    headers = (("+", "+ checks: satisfiability (they expect a model)"),
                ("\u2212", "\u2212 checks: validity (they expect a refutation)"))
     for column, (sign, title) in enumerate(headers):
         x = left + cell * column + cell // 2

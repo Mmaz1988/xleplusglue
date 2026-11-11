@@ -290,6 +290,9 @@ def _retry_undecided_with_casc(results, files, max_duration, output_folder):
         except OSError:
             pass
     _ensure_not_cancelled(None)
+    # A retried check's result and proof file are casc's; the mark keeps that fmb ran first.
+    for result in retried.values():
+        result["FMB Ran"] = True
     return [retried.get(result.get("Filename"), result) if result.get("Filename") in undecided else result
             for result in results]
 

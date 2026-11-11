@@ -206,7 +206,7 @@ class GridGlyphTest(unittest.TestCase):
     def cells(self, **statuses):
         data = results(**statuses)
         svg = generate_svg_glyph(data, discourse_checks(data), style="grid")
-        return re.findall(r"<g><title>(.*?)</title><text [^>]*>(.)</text></g>", svg)
+        return re.findall(r"<g><title>([^<]*)</title><text [^>]*>(.)</text></g>", svg)
 
     def symbols(self, **statuses):
         return "".join(symbol for _, symbol in self.cells(**statuses))
@@ -234,6 +234,27 @@ class GridGlyphTest(unittest.TestCase):
         self.assertIn("T → h valid? succeeded (yes, a refutation: uninformative)", title)
         self.assertIn("Theorem / Refutation / finite model: Unknown", title)
         self.assertIn("not run", self.cells(cons_pos=UNSAT, cons_neg=THEOREM)[2][0])
+
+    def test_the_corner_says_whether_model_building_ran(self):
+        def corner(**statuses):
+            data = results(**statuses)
+            svg = generate_svg_glyph(data, style="grid")
+            return re.search(r"<g><title>([^<]*)</title><rect[^>]*/>(.*?)</g>", svg).groups()
+        fmb = dict(MODEL, Command=["bin/vampire", "x.p", "-sa", "fmb"])
+        casc = dict(MODEL, Command=["bin/vampire", "x.p", "--mode", "casc"])
+        title, mark = corner(cons_pos=fmb, cons_neg=casc)
+        self.assertIn("model building (fmb) ran: C+", title)
+        self.assertIn(">M</text>", mark)
+        title, mark = corner(cons_pos=casc, cons_neg=casc)
+        self.assertEqual((title, mark), ("no model building: casc only", ""))
+        # A casc retry of a check fmb left open still counts: fmb ran on it.
+        title, _ = corner(cons_pos=dict(casc, **{"FMB Ran": True}), cons_neg=casc)
+        self.assertIn("C+", title)
+
+    def test_succeeded_is_blue_not_green(self):
+        svg = generate_svg_glyph(results(cons_pos=MODEL, cons_neg=THEOREM), style="grid")
+        self.assertIn('fill="#1565c0"', svg)
+        self.assertNotIn('fill="green"', svg)
 
     def test_the_grid_is_square(self):
         svg = generate_svg_glyph(results(cons_pos=MODEL, cons_neg=COUNTER_MODEL), style="grid")
