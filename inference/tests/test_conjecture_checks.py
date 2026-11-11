@@ -158,13 +158,31 @@ class GlyphTest(unittest.TestCase):
         self.assertEqual([title.split(" ")[0] for title, _ in rows], ["+", "-", "+", "-"])
         self.assertIn("T ∧ h satisfiable?", rows[0][0])
         self.assertIn("T → h valid?", rows[3][0])
-        # Green where the property holds (consistent), red where it fails (uninformative).
-        self.assertNotIn('fill="red"', rows[0][1] + rows[1][1])
-        self.assertNotIn('fill="green"', rows[2][1] + rows[3][1])
-        self.assertIn('fill="red"', rows[2][1])
-        self.assertIn('fill="red"', rows[3][1])
         self.assertIn("<title>consistency: model; informativity: refuted</title>", svg)
         self.assertNotIn("?</text>", svg)
+
+    def outcomes(self, **statuses):
+        """Per glyph row: '+' if its decided cells all say the test succeeded, '-' if they all
+        say it failed, '–' for a check that was not run."""
+        data = results(**statuses)
+        marks = []
+        for _, cells in self.rows(generate_svg_glyph(data, discourse_checks(data))):
+            symbols = set(re.findall(r">([▲▼●■–])</text>", cells))
+            decided = symbols & {"▲", "▼"}
+            marks.append("–" if symbols == {"–"} else "+" if decided == {"▲"} else "-" if decided == {"▼"} else "?")
+        return "".join(marks)
+
+    def test_each_row_draws_its_own_tests_outcome(self):
+        # Rows C+ C- I+ I-. Both checks of a property are decided, so their rows are opposite.
+        self.assertEqual(self.outcomes(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=MODEL, info_neg=COUNTER_MODEL),
+                         "+-+-", "neutral")
+        self.assertEqual(self.outcomes(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=UNSAT, info_neg=THEOREM),
+                         "+--+", "entailment")
+        self.assertEqual(self.outcomes(cons_pos=UNSAT, cons_neg=THEOREM), "-+––", "contradiction")
+        data = results(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=UNSAT, info_neg=THEOREM)
+        rows = self.rows(generate_svg_glyph(data))
+        self.assertIn('fill="green"', rows[3][1])   # T => h proved: the negative test succeeded
+        self.assertNotIn('fill="green"', rows[2][1])
 
     def test_an_inconsistent_readings_informativity_rows_are_grey_dashes(self):
         data = results(cons_pos=UNSAT, cons_neg=THEOREM)

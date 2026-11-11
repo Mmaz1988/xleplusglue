@@ -584,14 +584,16 @@ def discourse_checks(data):
 
 # Rows of the glyph: (check, superscript, the check's question, what success says).
 GLYPH_ROWS = [
-    ("cons_pos_check", "+", "T ∧ h satisfiable?", "a model: consistent"),
-    ("cons_neg_check", "-", "T → ¬h valid?", "a refutation: inconsistent"),
-    ("info_pos_check", "+", "¬(T → h) satisfiable?", "a model: informative"),
-    ("info_neg_check", "-", "T → h valid?", "a refutation: uninformative"),
+    ("cons_pos_check", "+", "T ∧ h satisfiable?", "▲ yes, a model: consistent"),
+    ("cons_neg_check", "-", "T → ¬h valid?", "▲ yes, a refutation: inconsistent"),
+    ("info_pos_check", "+", "¬(T → h) satisfiable?", "▲ yes, a model: informative"),
+    ("info_neg_check", "-", "T → h valid?", "▲ yes, a refutation: uninformative"),
 ]
-# Each cell draws what its column says about the check's clause set: green ▲ a model
-# (satisfiable), red ▼ a refutation, yellow undecided. Both checks of a property search the
-# same clause set, so green means the property holds in every row.
+# Every row draws its own test's outcome: green ▲ the test succeeded, red ▼ it failed,
+# yellow undecided. A positive check succeeds with a model, a negative one with a refutation,
+# so GLYPH_SYMBOLS (written for the positive rows: a model is ▲) is flipped on the negative
+# rows. Both checks of a property search the same clause set, so where both are decided
+# their rows show opposite symbols.
 GLYPH_SYMBOLS = {
     "Satisfiable": ("▲", "green", 16),
     "CounterSatisfiable": ("▲", "green", 16),
@@ -607,13 +609,27 @@ GLYPH_SYMBOLS = {
     "Time limit": ("■", "yellow", 16),
 }
 GLYPH_COLUMNS = ["Termination Reason", "SZS Status", "Finite Model Found"]
+GLYPH_SUCCESS = ("\u25b2", "green", 16)
+GLYPH_FAILURE = ("\u25bc", "red", 16)
+
+
+def glyph_symbol(value, negative):
+    """(symbol, colour, size) of one cell; on a negative check's row a model is the test's
+    failure and a refutation its success."""
+    symbol = GLYPH_SYMBOLS.get(value, ("?", "black", 16))
+    if negative and symbol[:2] == GLYPH_SUCCESS[:2]:
+        return GLYPH_FAILURE
+    if negative and symbol[:2] == GLYPH_FAILURE[:2]:
+        return GLYPH_SUCCESS
+    return symbol
 
 
 def generate_svg_glyph(data, verdict=None):
     """
     A compact inline SVG of one reading's four checks: a Consistency block (C) above an
     Informativity block (I), each with its positive (+) and then its negative (-) check.
-    Columns: termination reason, SZS status | finite model found. A check that was not run
+    Columns: termination reason, SZS status | finite model found, each drawn as the row's test
+    outcome (green ▲ succeeded, red ▼ failed, yellow undecided). A check that was not run
     (informativity of an inconsistent reading) keeps its row, drawn as grey dashes. Hovering
     a row names its formula; the glyph's own title names the verdict's evidence.
     """
@@ -646,7 +662,7 @@ def generate_svg_glyph(data, verdict=None):
                 svg += (f'<text x="{x}" y="{y}" font-size="{symbol_size}" fill="#9e9e9e" '
                         f'text-anchor="middle" dominant-baseline="middle">–</text>')
                 continue
-            symbol, color, size = GLYPH_SYMBOLS.get(check.get(column), ("?", "black", symbol_size))
+            symbol, color, size = glyph_symbol(check.get(column), superscript == "-")
             svg += (f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" stroke="black" '
                     f'stroke-width="1.5" text-anchor="middle" dominant-baseline="middle">{symbol}</text>')
         svg += (f'<text x="{width - superscript_x_offset - padding}" y="{y - 3}" '
