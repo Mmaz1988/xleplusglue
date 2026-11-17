@@ -1,0 +1,563 @@
+{
+ "nobel": [
+  {
+   "sentence": "A Swede won a Nobel prize.",
+   "readings": [
+    "drs([_V0,_V1,_V2],[pred(swede,_V0),pred(prize,_V1),pred(win,_V2),rel(arg2,_V2,_V1),rel(arg1,_V2,_V0)]) _____________ | x2 x3 x1 | |-------------| | swede(x2) | | prize(x3) | | win(x1) | | arg2(x1,x3) | | arg1(x1,x2) | |_____________|",
+    "drs([_V0,_V1,_V2],[pred(prize,_V0),pred(swede,_V1),pred(win,_V2),rel(arg2,_V2,_V0),rel(arg1,_V2,_V1)]) _____________ | x3 x2 x1 | |-------------| | prize(x3) | | swede(x2) | | win(x1) | | arg2(x1,x3) | | arg1(x1,x2) | |_____________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "A Swede won a Nobel prize.",
+     "prolog_drs": "drs([_V0,_V1,_V2],[pred(swede,_V0),pred(prize,_V1),pred(win,_V2),rel(arg2,_V2,_V1),rel(arg1,_V2,_V0)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A))))))))"
+    },
+    {
+     "original": "A Swede won a Nobel prize.",
+     "prolog_drs": "drs([_V0,_V1,_V2],[pred(prize,_V0),pred(swede,_V1),pred(win,_V2),rel(arg2,_V2,_V0),rel(arg1,_V2,_V1)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B))))))))"
+    }
+   ],
+   "checks": []
+  },
+  {
+   "sentence": "Every Swede is a Scandinavian.",
+   "readings": [
+    "drs([],[imp(drs([_V0],[pred(swede,_V0)]),drs([_V1,_V2],[pred(scandinavian,_V1),pred(be,_V2),rel(arg2,_V2,_V1),rel(arg1,_V2,_V0)]))]) ________________________________________ | | |----------------------------------------| | ___________ __________________ | | | x1 | | x3 x2 | | | |-----------| |------------------| | | | swede(x1) | ==> | scandinavian(x3) | | | |___________| | be(x2) | | | | arg2(x2,x3) | | | | arg1(x2,x1) | | | |__________________| | |________________________________________|",
+    "drs([_V0],[pred(scandinavian,_V0),imp(drs([_V1],[pred(swede,_V1)]),drs([_V2],[pred(be,_V2),rel(arg2,_V2,_V0),rel(arg1,_V2,_V1)]))]) ___________________________________ | x3 | |-----------------------------------| | scandinavian(x3) | | ___________ _____________ | | | x1 | | x2 | | | |-----------| |-------------| | | | swede(x1) | ==> | be(x2) | | | |___________| | arg2(x2,x3) | | | | arg1(x2,x1) | | | |_____________| | |___________________________________|"
+   ],
+   "grammar_axioms": [
+    "all(X,all(Y,all(Z,imp(and(be(X),and(arg1(X,Y),arg2(X,Z))),eq(Y,Z)))))"
+   ],
+   "context": [
+    {
+     "original": "A Swede won a Nobel prize. Every Swede is a Scandinavian.",
+     "prolog_drs": "drs([A,B,C],[pred(swede,A),pred(prize,B),pred(win,C),rel(arg2,C,B),rel(arg1,C,A),imp(drs([D],[pred(swede,D)]),drs([E,F],[pred(scandinavian,E),pred(be,F),rel(arg2,F,E),rel(arg1,F,D)]))])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D))))))))))))))))"
+    },
+    {
+     "original": "A Swede won a Nobel prize. Every Swede is a Scandinavian.",
+     "prolog_drs": "drs([A,B,C,D],[pred(swede,A),pred(prize,B),pred(win,C),rel(arg2,C,B),rel(arg1,C,A),pred(scandinavian,D),imp(drs([E],[pred(swede,E)]),drs([F],[pred(be,F),rel(arg2,F,D),rel(arg1,F,E)]))])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E))))))))))))))))"
+    },
+    {
+     "original": "A Swede won a Nobel prize. Every Swede is a Scandinavian.",
+     "prolog_drs": "drs([A,B,C],[pred(prize,A),pred(swede,B),pred(win,C),rel(arg2,C,A),rel(arg1,C,B),imp(drs([D],[pred(swede,D)]),drs([E,F],[pred(scandinavian,E),pred(be,F),rel(arg2,F,E),rel(arg1,F,D)]))])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D))))))))))))))))"
+    },
+    {
+     "original": "A Swede won a Nobel prize. Every Swede is a Scandinavian.",
+     "prolog_drs": "drs([A,B,C,D],[pred(prize,A),pred(swede,B),pred(win,C),rel(arg2,C,A),rel(arg1,C,B),pred(scandinavian,D),imp(drs([E],[pred(swede,E)]),drs([F],[pred(be,F),rel(arg2,F,D),rel(arg1,F,E)]))])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E))))))))))))))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) % p (hypothesis) = (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ) => ((![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) % p (hypothesis) = (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ) => ((![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) % p (hypothesis) = (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) & (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) % p (hypothesis) = (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ) => ~((![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) )))."
+     ]
+    },
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) % p (hypothesis) = (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ) => ((?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) % p (hypothesis) = (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ) => ((?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) % p (hypothesis) = (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) & (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) % p (hypothesis) = (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ) => ~((?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) )))."
+     ]
+    },
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) % p (hypothesis) = (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) ) => ((![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) % p (hypothesis) = (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) ) => ((![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) % p (hypothesis) = (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) & (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) % p (hypothesis) = (![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) ) => ~((![A]: (swede(A) => (?[B]: (?[C]: (scandinavian(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) )))."
+     ]
+    },
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) % p (hypothesis) = (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) ) => ((?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) % p (hypothesis) = (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) ) => ((?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) % p (hypothesis) = (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) & (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) % p (hypothesis) = (?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & arg1(C,B)))))))) ) => ~((?[A]: (scandinavian(A) & (![B]: (swede(B) => (?[C]: (be(C) & (arg2(C,A) & arg1(C,B)))))))) )))."
+     ]
+    }
+   ]
+  },
+  {
+   "sentence": "A Scandinavian won a Nobel prize.",
+   "readings": [
+    "drs([_V0,_V1,_V2],[pred(scandinavian,_V0),pred(prize,_V1),pred(win,_V2),rel(arg2,_V2,_V1),rel(arg1,_V2,_V0)]) __________________ | x2 x3 x1 | |------------------| | scandinavian(x2) | | prize(x3) | | win(x1) | | arg2(x1,x3) | | arg1(x1,x2) | |__________________|",
+    "drs([_V0,_V1,_V2],[pred(prize,_V0),pred(scandinavian,_V1),pred(win,_V2),rel(arg2,_V2,_V0),rel(arg1,_V2,_V1)]) __________________ | x3 x2 x1 | |------------------| | prize(x3) | | scandinavian(x2) | | win(x1) | | arg2(x1,x3) | | arg1(x1,x2) | |__________________|"
+   ],
+   "grammar_axioms": [
+    "all(X,all(Y,all(Z,imp(and(be(X),and(arg1(X,Y),arg2(X,Z))),eq(Y,Z)))))"
+   ],
+   "context": [
+    {
+     "original": "A Swede won a Nobel prize. Every Swede is a Scandinavian.",
+     "prolog_drs": "drs([A,B,C],[pred(swede,A),pred(prize,B),pred(win,C),rel(arg2,C,B),rel(arg1,C,A),imp(drs([D],[pred(swede,D)]),drs([E,F],[pred(scandinavian,E),pred(be,F),rel(arg2,F,E),rel(arg1,F,D)]))])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D))))))))))))))))"
+    },
+    {
+     "original": "A Swede won a Nobel prize. Every Swede is a Scandinavian.",
+     "prolog_drs": "drs([A,B,C,D],[pred(swede,A),pred(prize,B),pred(win,C),rel(arg2,C,B),rel(arg1,C,A),pred(scandinavian,D),imp(drs([E],[pred(swede,E)]),drs([F],[pred(be,F),rel(arg2,F,D),rel(arg1,F,E)]))])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E))))))))))))))))"
+    },
+    {
+     "original": "A Swede won a Nobel prize. Every Swede is a Scandinavian.",
+     "prolog_drs": "drs([A,B,C],[pred(prize,A),pred(swede,B),pred(win,C),rel(arg2,C,A),rel(arg1,C,B),imp(drs([D],[pred(swede,D)]),drs([E,F],[pred(scandinavian,E),pred(be,F),rel(arg2,F,E),rel(arg1,F,D)]))])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D))))))))))))))))"
+    },
+    {
+     "original": "A Swede won a Nobel prize. Every Swede is a Scandinavian.",
+     "prolog_drs": "drs([A,B,C,D],[pred(prize,A),pred(swede,B),pred(win,C),rel(arg2,C,A),rel(arg1,C,B),pred(scandinavian,D),imp(drs([E],[pred(swede,E)]),drs([F],[pred(be,F),rel(arg2,F,D),rel(arg1,F,E)]))])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E))))))))))))))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": true,
+     "informative": false,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) ) => ((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) ) => ((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) & (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) ) => ~((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )))."
+     ]
+    },
+    {
+     "consistent": true,
+     "informative": false,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) ) => ((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) ) => ((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) & (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (?[D]: (swede(A) & (prize(B) & (win(C) & (arg2(C,B) & (arg1(C,A) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) ) => ~((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )))."
+     ]
+    },
+    {
+     "consistent": true,
+     "informative": false,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) ) => ((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) ) => ((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) & (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (![D]: (swede(D) => (?[E]: (?[F]: (scandinavian(E) & (be(F) & (arg2(F,E) & arg1(F,D)))))))))))))))) ) => ~((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )))."
+     ]
+    },
+    {
+     "consistent": true,
+     "informative": false,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) ) => ((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) ) => ((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) & (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: (?[D]: (prize(A) & (swede(B) & (win(C) & (arg2(C,A) & (arg1(C,B) & (scandinavian(D) & (![E]: (swede(E) => (?[F]: (be(F) & (arg2(F,D) & arg1(F,E)))))))))))))))) ) => ~((?[A]: (?[B]: (?[C]: (scandinavian(A) & (prize(B) & (win(C) & (arg2(C,B) & arg1(C,A)))))))) )))."
+     ]
+    }
+   ]
+  }
+ ],
+ "dog-contradiction": [
+  {
+   "sentence": "A dog appeared.",
+   "readings": [
+    "drs([_V0,_V1],[pred(dog,_V0),pred(appear,_V1),rel(arg1,_V1,_V0)]) _____________ | x2 x1 | |-------------| | dog(x2) | | appear(x1) | | arg1(x1,x2) | |_____________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "A dog appeared.",
+     "prolog_drs": "drs([_V0,_V1],[pred(dog,_V0),pred(appear,_V1),rel(arg1,_V1,_V0)])",
+     "tptp": "(?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A)))))"
+    }
+   ],
+   "checks": []
+  },
+  {
+   "sentence": "No dog appeared.",
+   "readings": [
+    "drs([],[not(drs([_V0,_V1],[pred(dog,_V0),pred(appear,_V1),rel(arg1,_V1,_V0)]))]) _____________________ | | |---------------------| | _____________ | | | x2 x1 | | | __ |-------------| | | | | dog(x2) | | | | appear(x1) | | | | arg1(x1,x2) | | | |_____________| | |_____________________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "A dog appeared.",
+     "prolog_drs": "drs([_V0,_V1],[pred(dog,_V0),pred(appear,_V1),rel(arg1,_V1,_V0)])",
+     "tptp": "(?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A)))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": false,
+     "informative": null,
+     "relevant": false,
+     "problems": [
+      "% Not run: the consistency checks show the reading inconsistent, so its informativity is not computed. % check = info_pos_check % q (context) = (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) % p (hypothesis) = ~ (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) fof(context, axiom, ((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) ) => (~ (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) ))).",
+      "% Not run: the consistency checks show the reading inconsistent, so its informativity is not computed. % check = info_neg_check % q (context) = (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) % p (hypothesis) = ~ (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) fof(context, axiom, ((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) ) => (~ (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) ))).",
+      "% check = cons_pos_check % q (context) = (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) % p (hypothesis) = ~ (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) & ~ (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) )).",
+      "% check = cons_neg_check % q (context) = (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) % p (hypothesis) = ~ (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) fof(context, axiom, ((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) ) => ~(~ (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) )))."
+     ]
+    }
+   ]
+  }
+ ],
+ "dog-cat": [
+  {
+   "sentence": "A dog appeared.",
+   "readings": [
+    "drs([_V0,_V1],[pred(dog,_V0),pred(appear,_V1),rel(arg1,_V1,_V0)]) _____________ | x2 x1 | |-------------| | dog(x2) | | appear(x1) | | arg1(x1,x2) | |_____________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "A dog appeared.",
+     "prolog_drs": "drs([_V0,_V1],[pred(dog,_V0),pred(appear,_V1),rel(arg1,_V1,_V0)])",
+     "tptp": "(?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A)))))"
+    }
+   ],
+   "checks": []
+  },
+  {
+   "sentence": "No cat appeared.",
+   "readings": [
+    "drs([],[not(drs([_V0,_V1],[pred(cat,_V0),pred(appear,_V1),rel(arg1,_V1,_V0)]))]) _____________________ | | |---------------------| | _____________ | | | x2 x1 | | | __ |-------------| | | | | cat(x2) | | | | appear(x1) | | | | arg1(x1,x2) | | | |_____________| | |_____________________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "A dog appeared. No cat appeared.",
+     "prolog_drs": "drs([A,B],[pred(dog,A),pred(appear,B),rel(arg1,B,A),not(drs([C,D],[pred(cat,C),pred(appear,D),rel(arg1,D,C)]))])",
+     "tptp": "(?[A]: (?[B]: (dog(A) & (appear(B) & (arg1(B,A) & ~ (?[C]: (?[D]: (cat(C) & (appear(D) & arg1(D,C))))))))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "% check = info_pos_check % q (context) = (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) % p (hypothesis) = ~ (?[A]: (?[B]: (cat(A) & (appear(B) & arg1(B,A))))) fof(context, axiom, ((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) ) => (~ (?[A]: (?[B]: (cat(A) & (appear(B) & arg1(B,A))))) ))).",
+      "% check = info_neg_check % q (context) = (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) % p (hypothesis) = ~ (?[A]: (?[B]: (cat(A) & (appear(B) & arg1(B,A))))) fof(context, axiom, ((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) ) => (~ (?[A]: (?[B]: (cat(A) & (appear(B) & arg1(B,A))))) ))).",
+      "% check = cons_pos_check % q (context) = (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) % p (hypothesis) = ~ (?[A]: (?[B]: (cat(A) & (appear(B) & arg1(B,A))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) & ~ (?[A]: (?[B]: (cat(A) & (appear(B) & arg1(B,A))))) )).",
+      "% check = cons_neg_check % q (context) = (?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) % p (hypothesis) = ~ (?[A]: (?[B]: (cat(A) & (appear(B) & arg1(B,A))))) fof(context, axiom, ((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (dog(A) & (appear(B) & arg1(B,A))))) ) => ~(~ (?[A]: (?[B]: (cat(A) & (appear(B) & arg1(B,A))))) )))."
+     ]
+    }
+   ]
+  }
+ ],
+ "boxer-crazy": [
+  {
+   "sentence": "All boxers are crazy.",
+   "readings": [
+    "drs([],[imp(drs([_V0],[pred(boxer,_V0)]),drs([_V1],[pred(crazy,_V1),pred(be,_V1),rel(arg1,_V1,_V0)]))]) ___________________________________ | | |-----------------------------------| | ___________ _____________ | | | x1 | | x2 | | | |-----------| |-------------| | | | boxer(x1) | ==> | crazy(x2) | | | |___________| | be(x2) | | | | arg1(x2,x1) | | | |_____________| | |___________________________________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "All boxers are crazy.",
+     "prolog_drs": "drs([],[imp(drs([_V0],[pred(boxer,_V0)]),drs([_V1],[pred(crazy,_V1),pred(be,_V1),rel(arg1,_V1,_V0)]))])",
+     "tptp": "(![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A))))))"
+    }
+   ],
+   "checks": []
+  },
+  {
+   "sentence": "Butch is a boxer.",
+   "readings": [
+    "drs([_V0,_V1,_V2],[eq(_V0,butch),pred(boxer,_V1),pred(be,_V2),rel(arg2,_V2,_V1),rel(arg1,_V2,_V0)]) _____________ | x2 x3 x1 | |-------------| | x2 = butch | | boxer(x3) | | be(x1) | | arg2(x1,x3) | | arg1(x1,x2) | |_____________|",
+    "drs([_V0,_V1,_V2],[pred(boxer,_V0),eq(_V1,butch),pred(be,_V2),rel(arg2,_V2,_V0),rel(arg1,_V2,_V1)]) _____________ | x3 x2 x1 | |-------------| | boxer(x3) | | x2 = butch | | be(x1) | | arg2(x1,x3) | | arg1(x1,x2) | |_____________|"
+   ],
+   "grammar_axioms": [
+    "all(X,all(Y,all(Z,imp(and(be(X),and(arg1(X,Y),arg2(X,Z))),eq(Y,Z)))))"
+   ],
+   "context": [
+    {
+     "original": "All boxers are crazy. Butch is a boxer.",
+     "prolog_drs": "drs([A,B,C],[imp(drs([D],[pred(boxer,D)]),drs([E],[pred(crazy,E),pred(be,E),rel(arg1,E,D)])),eq(A,butch),pred(boxer,B),pred(be,C),rel(arg2,C,B),rel(arg1,C,A)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))))"
+    },
+    {
+     "original": "All boxers are crazy. Butch is a boxer.",
+     "prolog_drs": "drs([A,B,C],[imp(drs([D],[pred(boxer,D)]),drs([E],[pred(crazy,E),pred(be,E),rel(arg1,E,D)])),pred(boxer,A),eq(B,butch),pred(be,C),rel(arg2,C,A),rel(arg1,C,B)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) )). fof(info_pos_check, axiom, ~(((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) )). fof(info_neg_check, conjecture, (((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(cons_pos_check, axiom, ((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) & (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) )). fof(cons_neg_check, conjecture, (((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) ) => ~((?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) )))."
+     ]
+    },
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) )). fof(info_pos_check, axiom, ~(((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) )). fof(info_neg_check, conjecture, (((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(cons_pos_check, axiom, ((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) & (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) )). fof(cons_neg_check, conjecture, (((![A]: (boxer(A) => (?[B]: (crazy(B) & (be(B) & arg1(B,A)))))) ) => ~((?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) )))."
+     ]
+    }
+   ]
+  },
+  {
+   "sentence": "Butch is crazy.",
+   "readings": [
+    "drs([_V0,_V1],[eq(_V0,butch),pred(crazy,_V1),pred(be,_V1),rel(arg1,_V1,_V0)]) _____________ | x2 x1 | |-------------| | x2 = butch | | crazy(x1) | | be(x1) | | arg1(x1,x2) | |_____________|"
+   ],
+   "grammar_axioms": [
+    "all(X,all(Y,all(Z,imp(and(be(X),and(arg1(X,Y),arg2(X,Z))),eq(Y,Z)))))"
+   ],
+   "context": [
+    {
+     "original": "All boxers are crazy. Butch is a boxer.",
+     "prolog_drs": "drs([A,B,C],[imp(drs([D],[pred(boxer,D)]),drs([E],[pred(crazy,E),pred(be,E),rel(arg1,E,D)])),eq(A,butch),pred(boxer,B),pred(be,C),rel(arg2,C,B),rel(arg1,C,A)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))))"
+    },
+    {
+     "original": "All boxers are crazy. Butch is a boxer.",
+     "prolog_drs": "drs([A,B,C],[imp(drs([D],[pred(boxer,D)]),drs([E],[pred(crazy,E),pred(be,E),rel(arg1,E,D)])),pred(boxer,A),eq(B,butch),pred(be,C),rel(arg2,C,A),rel(arg1,C,B)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": true,
+     "informative": false,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) ) => ((?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) ) => ((?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) & (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) ) => ~((?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) )))."
+     ]
+    },
+    {
+     "consistent": true,
+     "informative": false,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) ) => ((?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) ) => ((?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) & (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (crazy(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) ) => ~((?[A]: (?[B]: ((A = butch) & (crazy(B) & (be(B) & arg1(B,A)))))) )))."
+     ]
+    }
+   ]
+  }
+ ],
+ "boxer-slow": [
+  {
+   "sentence": "All boxers are slow.",
+   "readings": [
+    "drs([],[imp(drs([_V0],[pred(boxer,_V0)]),drs([_V1],[pred(slow,_V1),pred(be,_V1),rel(arg1,_V1,_V0)]))]) ___________________________________ | | |-----------------------------------| | ___________ _____________ | | | x1 | | x2 | | | |-----------| |-------------| | | | boxer(x1) | ==> | slow(x2) | | | |___________| | be(x2) | | | | arg1(x2,x1) | | | |_____________| | |___________________________________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "All boxers are slow.",
+     "prolog_drs": "drs([],[imp(drs([_V0],[pred(boxer,_V0)]),drs([_V1],[pred(slow,_V1),pred(be,_V1),rel(arg1,_V1,_V0)]))])",
+     "tptp": "(![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A))))))"
+    }
+   ],
+   "checks": []
+  },
+  {
+   "sentence": "Butch is a boxer.",
+   "readings": [
+    "drs([_V0,_V1,_V2],[eq(_V0,butch),pred(boxer,_V1),pred(be,_V2),rel(arg2,_V2,_V1),rel(arg1,_V2,_V0)]) _____________ | x2 x3 x1 | |-------------| | x2 = butch | | boxer(x3) | | be(x1) | | arg2(x1,x3) | | arg1(x1,x2) | |_____________|",
+    "drs([_V0,_V1,_V2],[pred(boxer,_V0),eq(_V1,butch),pred(be,_V2),rel(arg2,_V2,_V0),rel(arg1,_V2,_V1)]) _____________ | x3 x2 x1 | |-------------| | boxer(x3) | | x2 = butch | | be(x1) | | arg2(x1,x3) | | arg1(x1,x2) | |_____________|"
+   ],
+   "grammar_axioms": [
+    "all(X,all(Y,all(Z,imp(and(be(X),and(arg1(X,Y),arg2(X,Z))),eq(Y,Z)))))"
+   ],
+   "context": [
+    {
+     "original": "All boxers are slow. Butch is a boxer.",
+     "prolog_drs": "drs([A,B,C],[imp(drs([D],[pred(boxer,D)]),drs([E],[pred(slow,E),pred(be,E),rel(arg1,E,D)])),eq(A,butch),pred(boxer,B),pred(be,C),rel(arg2,C,B),rel(arg1,C,A)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))))"
+    },
+    {
+     "original": "All boxers are slow. Butch is a boxer.",
+     "prolog_drs": "drs([A,B,C],[imp(drs([D],[pred(boxer,D)]),drs([E],[pred(slow,E),pred(be,E),rel(arg1,E,D)])),pred(boxer,A),eq(B,butch),pred(be,C),rel(arg2,C,A),rel(arg1,C,B)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )). fof(info_pos_check, axiom, ~(((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )). fof(info_neg_check, conjecture, (((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(cons_pos_check, axiom, ((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) & (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )). fof(cons_neg_check, conjecture, (((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ) => ~((?[A]: (?[B]: (?[C]: ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))) )))."
+     ]
+    },
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )). fof(info_pos_check, axiom, ~(((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )). fof(info_neg_check, conjecture, (((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(cons_pos_check, axiom, ((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) & (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) fof(context, axiom, ((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )). fof(cons_neg_check, conjecture, (((![A]: (boxer(A) => (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ) => ~((?[A]: (?[B]: (?[C]: (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))) )))."
+     ]
+    }
+   ]
+  },
+  {
+   "sentence": "Butch is not slow.",
+   "readings": [
+    "drs([_V0],[eq(_V0,butch),not(drs([_V1],[pred(slow,_V1),pred(be,_V1),rel(arg1,_V1,_V0)]))]) _____________________ | x2 | |---------------------| | x2 = butch | | _____________ | | | x1 | | | __ |-------------| | | | | slow(x1) | | | | be(x1) | | | | arg1(x1,x2) | | | |_____________| | |_____________________|",
+    "drs([],[not(drs([_V0,_V1],[eq(_V0,butch),pred(slow,_V1),pred(be,_V1),rel(arg1,_V1,_V0)]))]) _____________________ | | |---------------------| | _____________ | | | x2 x1 | | | __ |-------------| | | | | x2 = butch | | | | slow(x1) | | | | be(x1) | | | | arg1(x1,x2) | | | |_____________| | |_____________________|"
+   ],
+   "grammar_axioms": [
+    "all(X,all(Y,all(Z,imp(and(be(X),and(arg1(X,Y),arg2(X,Z))),eq(Y,Z)))))"
+   ],
+   "context": [
+    {
+     "original": "All boxers are slow. Butch is a boxer.",
+     "prolog_drs": "drs([A,B,C],[imp(drs([D],[pred(boxer,D)]),drs([E],[pred(slow,E),pred(be,E),rel(arg1,E,D)])),eq(A,butch),pred(boxer,B),pred(be,C),rel(arg2,C,B),rel(arg1,C,A)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A)))))))))"
+    },
+    {
+     "original": "All boxers are slow. Butch is a boxer.",
+     "prolog_drs": "drs([A,B,C],[imp(drs([D],[pred(boxer,D)]),drs([E],[pred(slow,E),pred(be,E),rel(arg1,E,D)])),pred(boxer,A),eq(B,butch),pred(be,C),rel(arg2,C,A),rel(arg1,C,B)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B)))))))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": false,
+     "informative": null,
+     "relevant": false,
+     "problems": [
+      "% Not run: the consistency checks show the reading inconsistent, so its informativity is not computed. fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) % p (hypothesis) = (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) ) => ((?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ))).",
+      "% Not run: the consistency checks show the reading inconsistent, so its informativity is not computed. fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) % p (hypothesis) = (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) ) => ((?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) % p (hypothesis) = (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) & (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) % p (hypothesis) = (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & ((A = butch) & (boxer(B) & (be(C) & (arg2(C,B) & arg1(C,A))))))))) ) => ~((?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )))."
+     ]
+    },
+    {
+     "consistent": false,
+     "informative": null,
+     "relevant": false,
+     "problems": [
+      "% Not run: the consistency checks show the reading inconsistent, so its informativity is not computed. fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_pos_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) % p (hypothesis) = (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) ) => ((?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ))).",
+      "% Not run: the consistency checks show the reading inconsistent, so its informativity is not computed. fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = info_neg_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) % p (hypothesis) = (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) ) => ((?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) ))).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_pos_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) % p (hypothesis) = (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) & (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )).",
+      "fof(grammar_axiom0, axiom, ((![A]: (![B]: (![C]: ((be(A) & (arg1(A,B) & arg2(A,C))) => (B = C))))))). % check = cons_neg_check % q (context) = (?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) % p (hypothesis) = (?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) fof(context, axiom, ((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: (?[C]: ((![D]: (boxer(D) => (?[E]: (slow(E) & (be(E) & arg1(E,D)))))) & (boxer(A) & ((B = butch) & (be(C) & (arg2(C,A) & arg1(C,B))))))))) ) => ~((?[A]: ((A = butch) & ~ (?[B]: (slow(B) & (be(B) & arg1(B,A)))))) )))."
+     ]
+    }
+   ]
+  }
+ ],
+ "mia": [
+  {
+   "sentence": "If Mia snorts, then Vincent smokes.",
+   "readings": [
+    "drs([],[imp(drs([_V0,_V1],[eq(_V0,mia),pred(snort,_V1),rel(arg1,_V1,_V0)]),drs([_V2,_V3],[eq(_V2,vincent),pred(smoke,_V3),rel(arg1,_V3,_V2)]))]) ______________________________________ | | |--------------------------------------| | _____________ ______________ | | | x2 x1 | | x4 x3 | | | |-------------| |--------------| | | | x2 = mia | ==> | x4 = vincent | | | | snort(x1) | | smoke(x3) | | | | arg1(x1,x2) | | arg1(x3,x4) | | | |_____________| |______________| | |______________________________________|",
+    "drs([],[imp(drs([_V0,_V1],[eq(_V0,mia),pred(snort,_V1),rel(arg1,_V1,_V0)]),drs([_V2,_V3],[eq(_V2,vincent),pred(smoke,_V3),rel(arg1,_V3,_V2)]))]) ______________________________________ | | |--------------------------------------| | _____________ ______________ | | | x2 x1 | | x4 x3 | | | |-------------| |--------------| | | | x2 = mia | ==> | x4 = vincent | | | | snort(x1) | | smoke(x3) | | | | arg1(x1,x2) | | arg1(x3,x4) | | | |_____________| |______________| | |______________________________________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "If Mia snorts, then Vincent smokes.",
+     "prolog_drs": "drs([],[imp(drs([_V0,_V1],[eq(_V0,mia),pred(snort,_V1),rel(arg1,_V1,_V0)]),drs([_V2,_V3],[eq(_V2,vincent),pred(smoke,_V3),rel(arg1,_V3,_V2)]))])",
+     "tptp": "(![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C))))))))"
+    },
+    {
+     "original": "If Mia snorts, then Vincent smokes.",
+     "prolog_drs": "drs([],[imp(drs([_V0,_V1],[eq(_V0,mia),pred(snort,_V1),rel(arg1,_V1,_V0)]),drs([_V2,_V3],[eq(_V2,vincent),pred(smoke,_V3),rel(arg1,_V3,_V2)]))])",
+     "tptp": "(![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C))))))))"
+    }
+   ],
+   "checks": []
+  },
+  {
+   "sentence": "Vincent smokes.",
+   "readings": [
+    "drs([_V0,_V1],[eq(_V0,vincent),pred(smoke,_V1),rel(arg1,_V1,_V0)]) ______________ | x2 x1 | |--------------| | x2 = vincent | | smoke(x1) | | arg1(x1,x2) | |______________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "If Mia snorts, then Vincent smokes. Vincent smokes.",
+     "prolog_drs": "drs([A,B],[imp(drs([C,D],[eq(C,mia),pred(snort,D),rel(arg1,D,C)]),drs([E,F],[eq(E,vincent),pred(smoke,F),rel(arg1,F,E)])),eq(A,vincent),pred(smoke,B),rel(arg1,B,A)])",
+     "tptp": "(?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A))))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "% check = info_pos_check % q (context) = (![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = vincent) & (smoke(B) & arg1(B,A))))) fof(context, axiom, ((![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) )). fof(info_pos_check, axiom, ~(((![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) ) => ((?[A]: (?[B]: ((A = vincent) & (smoke(B) & arg1(B,A))))) ))).",
+      "% check = info_neg_check % q (context) = (![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = vincent) & (smoke(B) & arg1(B,A))))) fof(context, axiom, ((![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) )). fof(info_neg_check, conjecture, (((![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) ) => ((?[A]: (?[B]: ((A = vincent) & (smoke(B) & arg1(B,A))))) ))).",
+      "% check = cons_pos_check % q (context) = (![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = vincent) & (smoke(B) & arg1(B,A))))) fof(cons_pos_check, axiom, ((![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) & (?[A]: (?[B]: ((A = vincent) & (smoke(B) & arg1(B,A))))) )).",
+      "% check = cons_neg_check % q (context) = (![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) % p (hypothesis) = (?[A]: (?[B]: ((A = vincent) & (smoke(B) & arg1(B,A))))) fof(context, axiom, ((![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) )). fof(cons_neg_check, conjecture, (((![A]: (![B]: (((A = mia) & (snort(B) & arg1(B,A))) => (?[C]: (?[D]: ((C = vincent) & (smoke(D) & arg1(D,C)))))))) ) => ~((?[A]: (?[B]: ((A = vincent) & (smoke(B) & arg1(B,A))))) )))."
+     ]
+    }
+   ]
+  },
+  {
+   "sentence": "Mia snorts.",
+   "readings": [
+    "drs([_V0,_V1],[eq(_V0,mia),pred(snort,_V1),rel(arg1,_V1,_V0)]) _____________ | x2 x1 | |-------------| | x2 = mia | | snort(x1) | | arg1(x1,x2) | |_____________|"
+   ],
+   "grammar_axioms": [],
+   "context": [
+    {
+     "original": "If Mia snorts, then Vincent smokes. Vincent smokes. Mia snorts.",
+     "prolog_drs": "drs([A,B,C,D],[imp(drs([E,F],[eq(E,mia),pred(snort,F),rel(arg1,F,E)]),drs([G,H],[eq(G,vincent),pred(smoke,H),rel(arg1,H,G)])),eq(A,vincent),pred(smoke,B),rel(arg1,B,A),eq(C,mia),pred(snort,D),rel(arg1,D,C)])",
+     "tptp": "(?[A]: (?[B]: (?[C]: (?[D]: ((![E]: (![F]: (((E = mia) & (snort(F) & arg1(F,E))) => (?[G]: (?[H]: ((G = vincent) & (smoke(H) & arg1(H,G)))))))) & ((A = vincent) & (smoke(B) & (arg1(B,A) & ((C = mia) & (snort(D) & arg1(D,C)))))))))))"
+    }
+   ],
+   "checks": [
+    {
+     "consistent": true,
+     "informative": true,
+     "relevant": false,
+     "problems": [
+      "% check = info_pos_check % q (context) = (?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: ((A = mia) & (snort(B) & arg1(B,A))))) fof(context, axiom, ((?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) )). fof(info_pos_check, axiom, ~(((?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: ((A = mia) & (snort(B) & arg1(B,A))))) ))).",
+      "% check = info_neg_check % q (context) = (?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: ((A = mia) & (snort(B) & arg1(B,A))))) fof(context, axiom, ((?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) )). fof(info_neg_check, conjecture, (((?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) ) => ((?[A]: (?[B]: ((A = mia) & (snort(B) & arg1(B,A))))) ))).",
+      "% check = cons_pos_check % q (context) = (?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: ((A = mia) & (snort(B) & arg1(B,A))))) fof(cons_pos_check, axiom, ((?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) & (?[A]: (?[B]: ((A = mia) & (snort(B) & arg1(B,A))))) )).",
+      "% check = cons_neg_check % q (context) = (?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) % p (hypothesis) = (?[A]: (?[B]: ((A = mia) & (snort(B) & arg1(B,A))))) fof(context, axiom, ((?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) )). fof(cons_neg_check, conjecture, (((?[A]: (?[B]: ((![C]: (![D]: (((C = mia) & (snort(D) & arg1(D,C))) => (?[E]: (?[F]: ((E = vincent) & (smoke(F) & arg1(F,E)))))))) & ((A = vincent) & (smoke(B) & arg1(B,A)))))) ) => ~((?[A]: (?[B]: ((A = mia) & (snort(B) & arg1(B,A))))) )))."
+     ]
+    }
+   ]
+  }
+ ]
+}
