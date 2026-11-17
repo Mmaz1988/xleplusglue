@@ -5,9 +5,9 @@ constructor sets LiGER extracts and the readings GSWB composes.
 This is the check for the Prolog path (parse -> meaning constructors -> GSWB semantics) after a
 change or clean-up in liger or GSWB. The default banks are the minimal Prolog-path requirements:
 
-  prolog-simple        XLE grammar without .glue (MCs read from XLE's Prolog output,
+  prolog-simple        .glue grammar (literal notation), meaning strings, Hepple
+  prolog-simple-fstr   XLE grammar without .glue (MCs read from XLE's Prolog output,
                        GlueSemantics.extractMCsFromFs), in-built semantics (parseSem), Hepple
-  prolog-simple-fstr   .glue grammar (literal notation), meaning strings, Hepple
   basic-short-prolog   fracas .glue grammar with Prolog DRT (style 4), Lev, Prolog AXIOM rule
 
 usage:
