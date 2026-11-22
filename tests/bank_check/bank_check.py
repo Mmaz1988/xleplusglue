@@ -25,6 +25,15 @@ tests DRS merge, Boxer conversion and Prolog grammar-axiom translation on their 
 skips it. Run nothing else on Vampire meanwhile: max_duration is a few seconds, and load flips
 timeouts.
 
+An LFGxDRT bank (output style 5, e.g. basic-short-pragmatic) gets the LFGxDRT reasoning stage
+instead: every stored reasoning assignment is rebuilt as the regression client builds it
+(storedReadingChecks: the stored discourse reading, its sentence readings' graphs as the check ASTs,
+the premises' reading as the prior) and sent through GSWB's /reasoning_check_asts and
+/collapse_and_tptp_batch; the context and four check TPTP formulas are compared with the stored
+ones. The recomputed bundles then go to Vampire as tptp_checks, and per assignment the .p problems
+and the verdict are compared. It runs from the stored discourse readings, so merge, rules and
+/generate_pcdrs are not replayed (tests/test_full_analysis_workflow.py covers those end to end).
+
 Before trusting a difference, check that the bank itself was recorded with the grammar it names:
 a bank parsed before its grammar was loaded stores another grammar's constructors.
 """
@@ -89,9 +98,11 @@ def check_bank(key, vampire=True):
     session = call(f"{REDIS}/regression_session/{key}")
     session = session.get("session", session)
     ok = check_parse(key, session)
-    if vampire and (session["analysis"]["save_state"].get("lastVampireResults") or {}):
-        ok = check_vampire(key, session) and ok
-    return ok
+    if not vampire or not (session["analysis"]["save_state"].get("lastVampireResults") or {}):
+        return ok
+    if int(session["inputs"]["gswbPreferences"].get("outputstyle", 0)) == 5:
+        return check_lfgxdrt_reasoning(key, session) and ok
+    return check_vampire(key, session) and ok
 
 
 def check_parse(key, session):
@@ -250,6 +261,153 @@ def check_vampire(key, session):
     bad_items = {p.split()[0].rstrip(":") for p in problems}
     print(f"  {'ok' if not problems else str(len(problems)) + ' difference(s)'}: "
           f"{len(stored) - len(bad_items)}/{len(stored)} items match")
+    return not problems
+
+
+
+def run_vampire(key, items, prefs):
+    """Submits nli_items as the regression client does; returns last_session's results."""
+    session_key = f"bank-check-{key}"
+    try:
+        call(f"{VAMPIRE}/vampire_multiple_request",
+             {"nli_items": items, "vampire_preferences": prefs, "session_key": session_key})
+        return (call(f"{VAMPIRE}/last_session/{session_key}") or {}).get("results") or {}
+    finally:
+        for path in (f"last_session/{session_key}", f"vampire_progress/{session_key}"):
+            try:
+                urllib.request.urlopen(urllib.request.Request(f"{VAMPIRE}/{path}", method="DELETE"), timeout=60)
+            except Exception:
+                pass
+
+
+def compare_check(where, old, new, problems, notes):
+    """One stored Vampire check against its rerun: the .p problems and the verdict."""
+    old_files, new_files = old.get("proof_files") or [], new.get("proof_files") or []
+    differing = [j for j, (a, b) in enumerate(zip(old_files, new_files)) if problem_text(a) != problem_text(b)]
+    if len(old_files) != len(new_files):
+        problems.append(f"{where}: {len(old_files)} .p files stored, {len(new_files)} now")
+    if differing:
+        j = differing[0]
+        problems.append(f"{where}: problem differs in .p file(s) {differing}\n"
+                        f"      stored: {problem_text(old_files[j])[:300]}\n"
+                        f"      now:    {problem_text(new_files[j])[:300]}")
+    evidence = ("consistency_evidence", "informativity_evidence")
+    if tuple(old.get(k) for k in VERDICT) != tuple(new.get(k) for k in VERDICT):
+        problems.append(f"{where}: verdict differs: stored {dict((k, old.get(k)) for k in VERDICT)}, "
+                        f"now {dict((k, new.get(k)) for k in VERDICT)}")
+    elif tuple(old.get(k) for k in evidence) != tuple(new.get(k) for k in evidence):
+        notes.append(f"{where}: evidence {tuple(old.get(k) for k in evidence)} -> "
+                     f"{tuple(new.get(k) for k in evidence)}, same verdict (timing, not a failure)")
+
+
+def reasoning_request(document, update, assignment):
+    """The GSWB inputs of one stored assignment, built as the regression client's
+    storedReadingChecks builds them. Returns (reading, prior, premise ASTs, hypothesis ASTs)."""
+    reading = next((r for du in document.get("discourseUpdates") or [] for r in du.get("discourse") or []
+                    if r.get("id") == assignment["discourseId"]), None)
+    if reading is None:
+        raise ValueError(f"discourse reading {assignment['discourseId']} is not stored")
+    premise_ids, hypothesis_ids = update["premiseElementIds"], update["hypothesisElementIds"]
+    parts = reading["semanticOrigin"].split("+")
+    sentence_ids = premise_ids + hypothesis_ids
+    if len(parts) != len(sentence_ids):
+        raise ValueError(f"reading {reading['semanticOrigin']} has {len(parts)} part(s) for {len(sentence_ids)} sentence(s)")
+    sentences = {s["id"]: s for s in document.get("sentences") or []}
+    readings = []
+    for sem_id, sentence_id in zip(parts, sentence_ids):
+        found = next((sem for sem in (sentences.get(sentence_id) or {}).get("semantics") or []
+                      if sem.get("semId") == sem_id), None)
+        if not found or not found.get("graph"):
+            raise ValueError(f"sentence reading {sem_id} of {sentence_id} is not stored with its graph")
+        readings.append(found)
+    count = len(premise_ids)
+    if count == 1:
+        prior = readings[0]
+    else:
+        sequence = next((q for q in document.get("sequences") or [] if q.get("id") == "+".join(premise_ids)), {})
+        prior = next((sem for sem in sequence.get("semantics") or [] if sem.get("semId") == "+".join(parts[:count])), None)
+    if not prior or not prior.get("semString"):
+        raise ValueError(f"no stored premises reading {'+'.join(parts[:count])}")
+    return (reading, prior["semString"], [r["graph"] for r in readings[:count]],
+            [r["graph"] for r in readings[count:]])
+
+
+def check_lfgxdrt_reasoning(key, session):
+    analysis, inputs = session["analysis"], session["inputs"]
+    stored = analysis["save_state"]["lastVampireResults"]
+    prefs = inputs["vampirePreferences"]
+    annotations = analysis["save_state"].get("lastAnnotations") or {}
+    axioms = inputs.get("axioms") or {}
+    axioms = axioms.get("loadedText") or axioms.get("text") or ""
+    items_by_id = {item["id"]: item for item in analysis["system"]["regressionTestItems"]}
+    problems, notes, bundles, asts_cache = [], [], {}, {}
+    count = 0
+    for document in (analysis.get("documents") or {}).values():
+        for update in document.get("reasoningUpdates") or []:
+            typed = update.get("logicType") == "tff"
+            for assignment in update.get("assignments") or []:
+                count += 1
+                where = f"{update['itemId']} {assignment['id']}"
+                try:
+                    reading, prior, premise_asts, hypothesis_asts = reasoning_request(document, update, assignment)
+                except ValueError as e:
+                    problems.append(f"{where}: {e}")
+                    continue
+                cache_key = json.dumps([premise_asts, hypothesis_asts, typed], sort_keys=True)
+                if cache_key not in asts_cache:
+                    asts_cache[cache_key] = call(f"{GSWB}/reasoning_check_asts", {
+                        "premiseAsts": premise_asts, "hypothesisAsts": hypothesis_asts, "typed": typed})
+                checks = (asts_cache[cache_key] or {}).get("checks") or {}
+                items = [{"name": "context", "semantic": prior}, {"name": "sequence", "semantic": reading["drsString"]}]
+                items += [{"name": name, "semantic": check["semantic"]} for name, check in checks.items()]
+                result = (call(f"{GSWB}/collapse_and_tptp_batch", {
+                    "items": [i for i in items if i["semantic"]], "typed": typed,
+                    "parentSolutionId": reading["id"]}) or {}).get("results") or {}
+                context = (result.get("context") or {}).get("tptp") or ""
+                if norm(context) != norm(assignment.get("contextTptp")):
+                    problems.append(f"{where}: context TPTP differs\n      stored: {norm(assignment.get('contextTptp'))[:300]}"
+                                    f"\n      now:    {norm(context)[:300]}")
+                new_checks = {}
+                for name, old in (assignment.get("checks") or {}).items():
+                    new = result.get(name) or {}
+                    if new.get("rejection"):
+                        problems.append(f"{where}: {name}: the collapse now rejects the reading ({new['rejection']})")
+                    elif norm(new.get("tptp")) != norm(old.get("tptp")):
+                        problems.append(f"{where}: {name} TPTP differs\n      stored: {norm(old.get('tptp'))[:300]}"
+                                        f"\n      now:    {norm(new.get('tptp'))[:300]}")
+                    new_checks[name] = {k: v for k, v in new.items() if k in ("tptp", "anaphoraMapping",
+                                        "presuppositionMapping", "stateMap", "collapseReport")}
+                bundles.setdefault(update["itemId"], []).append({
+                    "pairId": f"pxq-{update['itemId']}-{reading['semanticOrigin']}", "assignmentId": assignment["id"],
+                    "mappingId": reading["id"], "checks": new_checks, "contextTptp": context})
+    print(f"== {key} (LFGxDRT reasoning): {count} stored assignments, {len(bundles)} items; GSWB TPTP "
+          f"{'ok' if not problems else 'differs'}")
+
+    items = {}
+    for item_id, item_bundles in bundles.items():
+        item = items_by_id.get(item_id) or {}
+        sids = list(item.get("premises") or []) + list(item.get("conclusion") or [])
+        items[item_id] = {"premises": [], "hypothesis": [], "axioms": axioms,
+                          "grammar_axioms": merged_grammar_axioms(annotations.get(s) for s in sids),
+                          "tptp_checks": item_bundles}
+    print(f"== {key} (LFGxDRT Vampire): {sum(len(b) for b in bundles.values())} bundles, "
+          f"{sum(len(v) for v in stored.values())} stored checks, preferences "
+          f"{json.dumps({k: prefs.get(k) for k in ('logic_type', 'max_duration', 'model_building', 'allow_fallback')})}")
+    results = run_vampire(key, items, prefs) if items else {}
+    for item_id, old_checks in stored.items():
+        new_by_id = {c.get("assignment_id"): c for c in results.get(item_id) or []}
+        for old in old_checks:
+            new = new_by_id.get(old.get("assignment_id"))
+            where = f"{item_id} {old.get('assignment_id')}"
+            if new is None:
+                problems.append(f"{where}: no Vampire result now")
+                continue
+            compare_check(where, old, new, problems, notes)
+    for p in problems:
+        print("  DIFF " + p)
+    for n in notes:
+        print("  note " + n)
+    print(f"  {'ok' if not problems else str(len(problems)) + ' difference(s)'}: {count} assignments")
     return not problems
 
 
