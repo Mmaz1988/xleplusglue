@@ -1,10 +1,6 @@
 import os
 import subprocess
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
 import re
-import traceback
 import time
 import shutil
 import logging
@@ -17,7 +13,7 @@ from vampire_call import (generate_tptp_files, massacer, generate_svg_glyph, dis
                           informativity_needed, CONSISTENCY_CHECKS, INFORMATIVITY_CHECKS,
                           comment_line, CHECK_ROLES, translate_prolog_axioms, grammar_type_lines,
                           grammar_axiom_lines, wrap_hyphenated_words)
-from vampire_models import VampireRequest, VampireResponse, Context, Item, Check, VampireMultipleRequest
+from vampire_models import VampireResponse, Context, Check
 from vampire_redis_calls import merge_and_save_last_session, load_vampire_progress, save_vampire_progress
 from logging_config import session_log_file
 

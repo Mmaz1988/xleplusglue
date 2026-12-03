@@ -1,16 +1,10 @@
-import os
-
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 try:
     from http_compression import add_compression  # the vampire image: copied next to this file
 except ImportError:
     from Redis.http_compression import add_compression  # a checkout (tests)
-from pydantic import BaseModel
-import re
-import traceback
 import time
-import shutil
 import logging
 from typing import Optional
 from urllib import error as urllib_error
@@ -26,15 +20,12 @@ from vampire_redis_calls import (
     delete_regression_sessions,
     cleanup_regression_sessions,
     list_recent_sessions,
-    load_last_session,
     load_last_session_raw,
-    load_regression_session,
     load_regression_session_raw,
     load_regression_session_skeleton_raw,
     load_regression_document_raw,
     load_vampire_progress,
     request_vampire_cancel,
-    save_regression_session,
     patch_regression_session_raw,
     save_regression_session_raw,
     summarize_last_session,

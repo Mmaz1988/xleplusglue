@@ -23,7 +23,6 @@ from Redis.redis_store import (
     load_analysis_document,
     load_last_session,
     load_vampire_progress,
-    load_regression_session,
     load_regression_session_json,
     load_regression_session_skeleton_json,
     load_regression_document_json,

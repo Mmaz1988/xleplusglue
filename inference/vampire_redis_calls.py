@@ -137,17 +137,6 @@ def load_last_session_raw(session_key="last_session"):
     return _call_raw(f"/last_session/{session_key}")
 
 
-def load_last_session(session_key="last_session"):
-    """Raises `urllib.error.URLError` (or a subclass, e.g. `HTTPError`) if the Redis CRUD
-    service is unreachable, rather than returning an empty session -- callers must be able
-    to tell "Redis is down" apart from "this session legitimately has no results"."""
-    return _call(f"/last_session/{session_key}")
-
-
-def save_last_session(payload, session_key="last_session"):
-    return _call(f"/last_session/{session_key}", method="PUT", payload=payload)
-
-
 def clear_last_session(session_key="last_session"):
     return _call(f"/last_session/{session_key}", method="DELETE")
 
@@ -178,20 +167,6 @@ def list_recent_sessions():
         return []
 
 
-def load_regression_session(session_key):
-    """Pass-through. Version dispatch lives in Redis/redis_store.py, which is the only
-    layer that sees the stored bytes; duplicating it here would give two places to
-    disagree about what a v2 session means."""
-    try:
-        return _call(f"/regression_session/{session_key}")
-    except error.URLError:
-        return {}
-
-
-def save_regression_session(session_key, payload):
-    return _call(f"/regression_session/{session_key}", method="PUT", payload=payload)
-
-
 def delete_regression_session(session_key):
     return _call(f"/regression_session/{session_key}", method="DELETE")
 
@@ -201,8 +176,9 @@ def delete_regression_sessions(session_keys):
 
 
 def summarize_last_session(session_key="last_session"):
-    """Raises `urllib.error.URLError` if the Redis CRUD service is unreachable -- see
-    `load_last_session`'s docstring for why this must not degrade to a zero-item summary."""
+    """Raises `urllib.error.URLError` (or a subclass, e.g. `HTTPError`) if the Redis CRUD
+    service is unreachable, rather than returning a zero-item summary -- callers must be able
+    to tell "Redis is down" apart from "this session legitimately has no results"."""
     return _call(f"/last_session/{session_key}/summary")
 
 

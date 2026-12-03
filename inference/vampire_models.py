@@ -1,11 +1,6 @@
-from typing import List, Optional, Union
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
-
-
-class Item(BaseModel):
-    discourseSoFar: str
-    axioms: str
 
 
 class Context(BaseModel):
@@ -44,11 +39,6 @@ class VampireMultipleRequest(BaseModel):
     run_id: Optional[str] = None
 
 
-class VampireNLI(BaseModel):
-    premises: List[str]
-    hypothesis: Union[str, List[str]]
-
-
 class Check(BaseModel):
     glyph: str
     # None when not computed: an inconsistent reading's informativity is not checked
@@ -74,7 +64,3 @@ class VampireResponse(BaseModel):
     context: List[Context]
     active_indices: List[int]
     context_checks_mapping: dict
-
-
-class VampireMultipleResponse(BaseModel):
-    results: dict
