@@ -38,13 +38,14 @@ Before trusting a difference, check that the bank itself was recorded with the g
 a bank parsed before its grammar was loaded stores another grammar's constructors.
 """
 import json
+import os
 import re
 import sys
 import urllib.error
 import urllib.request
 
 LIGER, GSWB, REDIS = "http://localhost:8090", "http://localhost:8091", "http://localhost:8083"
-VAMPIRE = "http://localhost:8082"
+VAMPIRE = os.environ.get("VAMPIRE_URL", "http://localhost:8082")  # another Vampire, e.g. new code on :8092
 DEFAULT_BANKS = ["prolog-simple", "prolog-simple-fstr", "basic-short-prolog"]
 
 
