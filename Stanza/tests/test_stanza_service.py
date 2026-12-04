@@ -51,14 +51,6 @@ def test_refuses_a_model_that_is_not_installed():
     assert response.status_code == 422
 
 
-def test_batch_names_failures_instead_of_dropping_them():
-    result = client.post('/batch_parse_to_liger', json={
-        'sentences': {'S1': 'A dog barked.', 'S2': 'One. Two.'}, 'model': 'en'}).json()
-    assert list(result['annotations']) == ['S1']
-    assert result['annotations']['S1']['id'] == 'S1'
-    assert list(result['failures']) == ['S2']
-
-
 def test_unloads_idle_pipelines():
     client.post('/parse_to_liger', json={'sentence': 'A dog barked.', 'model': 'en'})
     import datetime

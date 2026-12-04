@@ -20,7 +20,6 @@ from vampire_redis_calls import (
     cleanup_regression_sessions,
     list_recent_sessions,
     load_last_session_raw,
-    load_regression_session_raw,
     load_regression_session_skeleton_raw,
     load_regression_document_raw,
     load_vampire_progress,
@@ -219,24 +218,6 @@ def get_regression_sessions():
         return list_recent_sessions()
     except Exception as e:
         logger.error("Unable to list regression sessions", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
-
-
-@app.get("/regression_session/{session_key}")
-def get_regression_session(session_key: str):
-    try:
-        # Raw pass-through: parsing and re-encoding a large session here cost 22 of the
-        # 24 seconds this endpoint used to take. See load_regression_session_raw.
-        return Response(content=load_regression_session_raw(session_key),
-                        media_type="application/json")
-    except RedisApiError as e:
-        # Forward the store's own status. A schema refusal (409) turned into a 500 here
-        # would tell the client "the server is broken" instead of "this session is newer
-        # than the code reading it".
-        logger.warning("Regression session refused by the store: %s", e.detail)
-        raise HTTPException(status_code=e.status, detail=e.detail)
-    except Exception as e:
-        logger.error("Unable to load regression session", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
 
 

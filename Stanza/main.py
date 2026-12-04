@@ -14,11 +14,6 @@ class ParseRequest(BaseModel):
     sentenceId: str = 'S1'
 
 
-class BatchParseRequest(BaseModel):
-    sentences: dict[str, str]
-    model: str
-
-
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
     async def unload():
@@ -49,15 +44,3 @@ def parse_to_liger(request: ParseRequest):
         return stanza_service.parse(request.sentenceId, request.sentence, request.model)
     except stanza_service.ParseError as error:
         raise HTTPException(status_code=422, detail=str(error))
-
-
-@app.post('/batch_parse_to_liger')
-def batch_parse_to_liger(request: BatchParseRequest):
-    """Every sentence parsed; one that fails is named in `failures` rather than dropped."""
-    annotations, failures = {}, {}
-    for sentence_id, sentence in request.sentences.items():
-        try:
-            annotations[sentence_id] = stanza_service.parse(sentence_id, sentence, request.model)
-        except stanza_service.ParseError as error:
-            failures[sentence_id] = str(error)
-    return {'annotations': annotations, 'failures': failures}

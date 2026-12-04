@@ -97,8 +97,7 @@ def patch_regression_session_raw(session_key, body):
 def save_regression_session_raw(session_key, body):
     """PUT a session's raw JSON bytes through, without parsing them.
 
-    The mirror of load_regression_session_raw, and the more important direction: a
-    multi-megabyte autosave that this hop parses and re-encodes occupies the single-worker
+    A multi-megabyte autosave that this hop parses and re-encodes occupies the single-worker
     Redis API long enough that every other caller's 10s timeout expires -- including the
     running batch's own progress writes, which killed the run outright (2026-08-22).
     """
@@ -115,11 +114,6 @@ def save_regression_session_raw(session_key, body):
         except (json.JSONDecodeError, AttributeError):
             detail = raw
         raise RedisApiError(exc.code, detail) from exc
-
-
-def load_regression_session_raw(session_key):
-    """The stored session as raw JSON bytes, for pass-through to the client."""
-    return _call_raw(f"/regression_session/{session_key}")
 
 
 def load_regression_session_skeleton_raw(session_key):
