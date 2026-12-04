@@ -193,18 +193,6 @@ def clear_gswb_batch_session(session_key, client=None):
     return {"status": "ok"}
 
 
-def summarize_gswb_batch_session(session_key, client=None):
-    payload = load_gswb_batch_session(session_key, client=client)
-    outputs = payload.get("outputs", {}) if isinstance(payload, dict) else {}
-    report = payload.get("report", "") if isinstance(payload, dict) else ""
-    return {
-        "sessionKey": session_key,
-        "item_count": len(outputs) if isinstance(outputs, dict) else 0,
-        "report_size": len(report) if isinstance(report, str) else 0,
-        "updatedAt": payload.get("updatedAt") or _now_iso(),
-    }
-
-
 def _sessions_index_key():
     return "regression_sessions_index"
 

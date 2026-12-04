@@ -36,7 +36,6 @@ from Redis.redis_store import (
     save_vampire_progress,
     patch_regression_session,
     save_regression_session,
-    summarize_gswb_batch_session,
     summarize_last_session,
 )
 
@@ -381,13 +380,5 @@ def put_gswb_batch_session(session_key: str, payload: dict):
 def delete_gswb_batch_session(session_key: str):
     try:
         return clear_gswb_batch_session(session_key)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
-@app.get("/gswb_batch_session/{session_key}/summary")
-def get_gswb_batch_session_summary(session_key: str):
-    try:
-        return summarize_gswb_batch_session(session_key)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
