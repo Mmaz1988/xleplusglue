@@ -13,7 +13,6 @@ from Redis.redis_store import (
     clear_analysis_document,
     clear_last_session,
     clear_vampire_progress,
-    delete_regression_session,
     delete_regression_sessions,
     cleanup_regression_store,
     hold_session_lease,
@@ -32,7 +31,6 @@ from Redis.redis_store import (
     save_chat_document,
     save_gswb_batch_session,
     save_analysis_document,
-    save_last_session,
     save_vampire_progress,
     patch_regression_session,
     save_regression_session,
@@ -100,36 +98,10 @@ def get_last_session(session_key: str):
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-@app.get("/last_session")
-def get_default_last_session():
-    try:
-        return load_last_session()
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
-@app.put("/last_session/{session_key}")
-def put_last_session(session_key: str, payload: dict):
-    try:
-        save_last_session(session_key, payload)
-        return {"status": "ok"}
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
 @app.put("/last_session/{session_key}/merge")
 def put_last_session_merge(session_key: str, payload: dict):
     try:
         return merge_last_session(session_key, payload)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
-@app.put("/last_session")
-def put_default_last_session(payload: dict):
-    try:
-        save_last_session("last_session", payload)
-        return {"status": "ok"}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
@@ -147,14 +119,6 @@ def delete_last_session(session_key: str):
 def get_last_session_summary(session_key: str):
     try:
         return summarize_last_session(load_last_session(session_key))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
-@app.get("/last_session_summary")
-def get_default_last_session_summary():
-    try:
-        return summarize_last_session(load_last_session())
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
@@ -316,14 +280,6 @@ def cleanup_regression_sessions_endpoint(payload: dict):
 def delete_regression_sessions_endpoint(payload: dict):
     try:
         return delete_regression_sessions(payload.get("sessionKeys") or [])
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
-@app.delete("/regression_session/{session_key}")
-def delete_regression_session_endpoint(session_key: str):
-    try:
-        return delete_regression_session(session_key)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 

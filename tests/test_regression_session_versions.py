@@ -25,7 +25,7 @@ from Redis.redis_store import (  # noqa: E402
     REGRESSION_SCHEMA_VERSION,
     UnsupportedSchemaVersion,
     _build_session_summary,
-    delete_regression_session,
+    delete_regression_sessions,
     load_regression_session,
     load_regression_session_json,
     load_regression_session_skeleton_json,
@@ -382,7 +382,7 @@ def test_documents_are_stored_apart_and_a_patch_touches_only_its_own():
 
     patch_regression_session("s9", {"analysis.documents": {"n1": doc("n1")}}, client=client)
     check("regression_document:s9:n0" not in client.values, "replacing every document drops those not named")
-    delete_regression_session("s9", client=client)
+    delete_regression_sessions(["s9"], client=client)
     check(not any(key.startswith("regression_document:s9") for key in client.values), "deleting takes the documents")
 
 
@@ -516,7 +516,7 @@ def test_the_bulky_parts_of_the_skeleton_are_stored_apart():
     check(entry["parseCount"] == 2 and entry["hasParseResults"], "the listing counts the stored parses")
     check(entry["inferenceCount"] == 3, "and the stored inference results")
 
-    delete_regression_session("s12", client=client)
+    delete_regression_sessions(["s12"], client=client)
     check(not any(key.startswith("regression_document:s12") for key in client.values),
           "deleting takes the sections")
 

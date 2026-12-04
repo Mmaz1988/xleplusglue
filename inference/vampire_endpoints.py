@@ -16,7 +16,6 @@ from vampire_redis_calls import (
     RedisApiError,
     clear_last_session,
     clear_vampire_progress,
-    delete_regression_session,
     delete_regression_sessions,
     cleanup_regression_sessions,
     list_recent_sessions,
@@ -111,18 +110,6 @@ def process_vampire_request_multiple(request: VampireMultipleRequest):
         raise
     except Exception as e:
         logger.error("Unhandled exception in multiple request", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
-
-
-@app.get("/last_session_summary")
-def get_last_session_summary():
-    try:
-        return summarize_last_session()
-    except urllib_error.URLError as e:
-        logger.error("Redis CRUD service unreachable", exc_info=True)
-        raise HTTPException(status_code=503, detail=f"Redis service unavailable: {str(e)}")
-    except Exception as e:
-        logger.error("Unable to load last session summary", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
 
 
@@ -357,13 +344,4 @@ def delete_regression_sessions_endpoint(payload: dict):
         raise HTTPException(status_code=503, detail=f"Redis service unavailable: {str(e)}")
     except Exception as e:
         logger.error("Unable to delete regression sessions", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
-
-
-@app.delete("/regression_session/{session_key}")
-def delete_regression_session_endpoint(session_key: str):
-    try:
-        return delete_regression_session(session_key)
-    except Exception as e:
-        logger.error("Unable to delete regression session", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")

@@ -167,10 +167,6 @@ def list_recent_sessions():
         return []
 
 
-def delete_regression_session(session_key):
-    return _call(f"/regression_session/{session_key}", method="DELETE")
-
-
 def delete_regression_sessions(session_keys):
     return _call("/regression_sessions/delete", method="POST", payload={"sessionKeys": list(session_keys)})
 

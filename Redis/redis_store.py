@@ -38,11 +38,6 @@ def load_last_session(session_key="last_session", client=None):
         return {"results": {}}
 
 
-def save_last_session(session_key, payload, client=None):
-    client = client or redis_client()
-    client.set(session_key, json.dumps(_prepare_last_session_payload(payload)))
-
-
 def _build_last_session_summary(payload):
     payload = payload or {"results": {}}
     results = payload.get("results", {}) if isinstance(payload, dict) else {}
@@ -853,10 +848,6 @@ def load_regression_session(session_key, client=None):
     # No in-place upgrade: v2/v3/v4 sessions were dropped with the store's contents.
     # Refused rather than read with the wrong field expectations, same as a future version.
     raise UnsupportedSchemaVersion(version)
-
-
-def delete_regression_session(session_key, client=None):
-    return delete_regression_sessions([session_key], client=client)
 
 
 # Keys that are not a bank's own results however a bank is named.

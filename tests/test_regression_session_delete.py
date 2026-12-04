@@ -22,7 +22,6 @@ sys.modules.setdefault("redis", types.SimpleNamespace(Redis=object))
 
 from Redis.redis_store import (  # noqa: E402
     REGRESSION_SCHEMA_VERSION,
-    delete_regression_session,
     delete_regression_sessions,
     list_recent_sessions,
     save_regression_session,
@@ -67,13 +66,13 @@ def stored_keys(client):
     return {entry["sessionKey"] for entry in list_recent_sessions(client=client)}
 
 
-def test_parallel_single_deletes_all_leave_the_index():
+def test_parallel_deletes_all_leave_the_index():
     client = SlowIndexRedis()
     keys = [f"bank-{i}" for i in range(6)]
     for key in keys:
         save_regression_session(key, session(key), client=client)
 
-    threads = [threading.Thread(target=delete_regression_session, args=(key,), kwargs={"client": client})
+    threads = [threading.Thread(target=delete_regression_sessions, args=([key],), kwargs={"client": client})
                for key in keys]
     for thread in threads:
         thread.start()
