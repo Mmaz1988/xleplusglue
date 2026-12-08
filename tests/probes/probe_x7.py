@@ -102,7 +102,7 @@ def main():
     cur2, _ = part_semantics(seq2, "sentence-2")
     merged2 = w.gswb_merge_sequence_semantics(
         [w.semantic_part(sol1), w.semantic_part(cur2)],
-        parent_solution_id="t2", solution_key="0", mc_set_id="0")
+        solution_key="0", mc_set_id="0")
     print(f"\n[turn 2] merged DRS: {w.reading(merged2).get('semString')}")
 
     # --- turn 3, variant C: sequence + sentence ---------------------------
@@ -111,7 +111,7 @@ def main():
     cur3c, part_c = part_semantics(seq3c, "sentence-3")
     merged3c = w.gswb_merge_sequence_semantics(
         [w.semantic_part(merged2), w.semantic_part(cur3c)],
-        parent_solution_id="t3c", solution_key="0", mc_set_id="0")
+        solution_key="0", mc_set_id="0")
     print(f"[turn 3 C] part sourceIndexOffset={part_c.get('sourceIndex')}")
     print(f"[turn 3 C] merged DRS: {w.reading(merged3c).get('semString')}")
 
@@ -120,7 +120,7 @@ def main():
     cur3b, part_b = part_semantics(seq3b, "sentence-3")
     merged3b = w.gswb_merge_sequence_semantics(
         [w.semantic_part(merged2), w.semantic_part(cur3b)],
-        parent_solution_id="t3b", solution_key="0", mc_set_id="0")
+        solution_key="0", mc_set_id="0")
     print(f"[turn 3 B] part sourceIndexOffset={part_b.get('sourceIndex')}")
     print(f"[turn 3 B] merged DRS: {w.reading(merged3b).get('semString')}")
 

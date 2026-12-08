@@ -85,10 +85,8 @@ def main():
 
     # 2 + 3. the sequence and, separately, the prior
     merged = w.gswb_merge_sequence_semantics(premise_parts + hypothesis_parts,
-                                             parent_solution_id="pxq-n1-1-1",
                                              solution_key="0", mc_set_id="0")
     prior = w.gswb_merge_sequence_semantics(premise_parts,
-                                            parent_solution_id="pxq-n1-1-1-prior",
                                             solution_key="0", mc_set_id="0")
     print(f"\nprior   : {w.reading(prior)['semString']}")
     print(f"sequence: {w.reading(merged)['semString']}")

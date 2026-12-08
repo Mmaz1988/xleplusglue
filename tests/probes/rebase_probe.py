@@ -139,7 +139,7 @@ def merge(previous, current, offset=0, syntax_id=None):
     if offset:
         part["sourceIndexOffset"] = offset
     return timed("semantic merge, per call", post, f"{w.GSWB_URL}/merge_sequence_semantics", {
-        "parts": [w.semantic_part(previous), part], "parentSolutionId": current["id"],
+        "parts": [w.semantic_part(previous), part],
         "solutionKey": syntax_id or current.get("solutionKey"), "mcSetId": syntax_id or current.get("mcSetId"),
         "resolveDrs": bool(PREFS.get("resolveDrs"))})
 

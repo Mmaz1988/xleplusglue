@@ -69,7 +69,7 @@ def main():
     sol1 = w.first_semantic_solution(deduce_for(st1, mcs1, "sentence-1", "S0"))
     cur2, _ = part_semantics(seq2, "sentence-2")
     merged2 = w.gswb_merge_sequence_semantics([w.semantic_part(sol1), w.semantic_part(cur2)],
-                                              parent_solution_id="t2", solution_key="0", mc_set_id="0")
+                                              solution_key="0", mc_set_id="0")
 
     bound = {}
     for label, sentences, parsed in (
@@ -80,7 +80,7 @@ def main():
         current, _ = part_semantics(seq, "sentence-3")
         merged = w.gswb_merge_sequence_semantics(
             [w.semantic_part(merged2), w.semantic_part(current)],
-            parent_solution_id=label, solution_key="0", mc_set_id="0")
+            solution_key="0", mc_set_id="0")
         # The antecedent is reported as a display name (x1, x2, ...), and display names are
         # allocated per DRS -- so two runs are only comparable if the merged DRS they were
         # allocated over is the same string.

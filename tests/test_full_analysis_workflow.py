@@ -423,20 +423,15 @@ def semantic_part(solution):
     }
 
 
-def gswb_merge_sequence_semantics(parts, parent_solution_id, solution_key, mc_set_id, resolve_drs=True):
-    """POST /merge_sequence_semantics -- merge two semantic solutions into a
-    Sequence, using the `parts` transport (see semantic_part() above). This
-    is what GswbVisComponent.mergeCurrentSolutions() actually sends in the
-    analysis workflow; it is not the legacy graphs/semantics transport
-    ChatComponent uses (that fallback still exists in GswbController for
-    ChatComponent's own callers, but nothing in this file's pipeline goes
-    through ChatComponent).
+def gswb_merge_sequence_semantics(parts, solution_key, mc_set_id, resolve_drs=True):
+    """POST /merge_sequence_semantics -- merge semantic solutions into a Sequence from their
+    ordered `parts` (see semantic_part() above), as the client's DocumentBuilderService does.
+    The merged reading's id is the parts' ids joined with "+".
     """
     response = _post_json(
         f"{GSWB_URL}/merge_sequence_semantics",
         {
             "parts": parts,
-            "parentSolutionId": parent_solution_id,
             "solutionKey": solution_key,
             "mcSetId": mc_set_id,
             "resolveDrs": resolve_drs,
@@ -574,7 +569,6 @@ def run_sequence_semantics(sentence_1, sentence_2, rule_string):
     syntax_id = f"{sol1.get('solutionKey')}+{current_solution.get('solutionKey')}"
     merged = gswb_merge_sequence_semantics(
         parts=parts,
-        parent_solution_id=current_solution.get("id"),
         solution_key=syntax_id,
         mc_set_id=syntax_id,
     )
@@ -585,9 +579,7 @@ def run_sequence_semantics(sentence_1, sentence_2, rule_string):
     assert reading(merged).get("graph"), f"Sequence merge produced no semantic graph: {merged}"
     # GswbController.compositeSemanticId: ordered "<part.id or part.solutionId>"
     # joined with "+", per ../xleplusglue-client/docs/analysis-data-model.md
-    # ("Composite IDs and Provenance") -- this is the id scheme the `parts`
-    # transport actually produces (unlike the legacy graphs/semantics
-    # transport's "<parentSolutionId>-drs-merge" fallback).
+    # ("Composite IDs and Provenance").
     expected_id = "+".join(part["id"] or part["solutionId"] for part in parts)
     assert merged.get("id") == expected_id, (
         f"Unexpected merged solution id: {merged.get('id')!r} (expected {expected_id!r})"
@@ -653,7 +645,7 @@ def append_sentence(sentences, rule_string, parses, contexts, own):
             for current in readings:
                 merged = gswb_merge_sequence_semantics(
                     [semantic_part(previous), {**semantic_part(current), "sourceIndexOffset": offset}],
-                    current["id"], syntax_id, syntax_id)
+                    syntax_id, syntax_id)
                 out.append(((*prefix, j), merged, variant["structureJson"], c, current))
     return out
 

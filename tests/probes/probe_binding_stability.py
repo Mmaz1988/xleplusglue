@@ -79,14 +79,13 @@ def build_once(label):
     sol1 = w.first_semantic_solution(deduce_for(st1, mcs1, "sentence-1", "S0"))
     current2, _ = part_semantics(seq2, "sentence-2")
     merged2 = w.gswb_merge_sequence_semantics([w.semantic_part(sol1), w.semantic_part(current2)],
-                                              parent_solution_id=f"{label}-t2",
                                               solution_key="0", mc_set_id="0")
 
     seq3 = w.liger_sequence([S1, S2, S3], w.pragmatics_rules(), None)["solutions"][0]
     current3, _ = part_semantics(seq3, "sentence-3")
     merged = w.gswb_merge_sequence_semantics(
         [w.semantic_part(merged2), w.semantic_part(current3)],
-        parent_solution_id=label, solution_key="0", mc_set_id="0")
+        solution_key="0", mc_set_id="0")
 
     tier_a = w.liger_merge_structure(seq3["structureJson"], w.reading(merged).get("graph"))
     tier_b = w.liger_apply_rules_to_structure(
@@ -135,7 +134,7 @@ def main():
     phase_a3 = []
     for run in range(RUNS):
         remerged = w.gswb_merge_sequence_semantics(
-            parts, parent_solution_id=f"phaseA3-{run}", solution_key="0", mc_set_id="0")
+            parts, solution_key="0", mc_set_id="0")
         phase_a3.append((w.reading(remerged)["semString"],
                          fingerprint(w.reading(remerged).get("graph")),
                          ordered_fingerprint(w.reading(remerged).get("graph"))))

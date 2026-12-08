@@ -89,7 +89,7 @@ def main():
     cur2, _ = part_semantics(seq2, "sentence-2")
     merged2 = w.gswb_merge_sequence_semantics(
         [w.semantic_part(sol1), w.semantic_part(cur2)],
-        parent_solution_id="t2", solution_key="0", mc_set_id="0")
+        solution_key="0", mc_set_id="0")
 
     # Turn 3: (A + B) + C. The prior is the merged A + B.
     seq3 = w.liger_sequence([f"{S1} {S2}", S3], w.pragmatics_rules(),
@@ -97,7 +97,7 @@ def main():
     cur3, _ = part_semantics(seq3, "sentence-3")
     merged3 = w.gswb_merge_sequence_semantics(
         [w.semantic_part(merged2), w.semantic_part(cur3)],
-        parent_solution_id="t3", solution_key="0", mc_set_id="0")
+        solution_key="0", mc_set_id="0")
 
     turns = (
         ("turn 2 (prior = A)", seq2, merged2, w.reading(sol1)["semString"],

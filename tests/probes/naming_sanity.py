@@ -345,7 +345,7 @@ def run(discourse_id, premises, hypothesis, semantics, pragmatics, stats):
             for i in range(1, len(sentences)):
                 merged = w._post_json(f"{w.GSWB_URL}/merge_sequence_semantics", {
                     "parts": [w.semantic_part(merged), w.semantic_part(combination[i])],
-                    "parentSolutionId": combination[i]["id"], "solutionKey": keys[i], "mcSetId": keys[i],
+                    "solutionKey": keys[i], "mcSetId": keys[i],
                     "resolveDrs": True})
                 if i == n_premises - 1:
                     premise_semantic = w.reading(merged)["semString"]
