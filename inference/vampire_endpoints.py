@@ -11,7 +11,7 @@ from urllib import error as urllib_error
 
 from logging_config import configure_logging
 import vampire_runs
-from vampire_models import VampireRequest, VampireMultipleRequest
+from vampire_models import VampireRequest, VampireMultipleRequest, tptp_bundle_problem
 from vampire_redis_calls import (
     RedisApiError,
     clear_last_session,
@@ -69,11 +69,20 @@ def _reset_tptp_dir():
 def root():
     return {"test": "Hello World"}
 
+def _reject_bad_bundles(bundles):
+    """400 before any work starts when a tptp_checks entry cannot be run as sent."""
+    for bundle in bundles or []:
+        problem = tptp_bundle_problem(bundle)
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
+
+
 @app.post("/vampire_request")
 def process_vampire_request_single(request: VampireRequest):
     """
     API endpoint to process vampireRequest.
     """
+    _reject_bad_bundles(request.tptp_checks)
     try:
         from run_vampire import single_vampire_request
 
@@ -91,6 +100,9 @@ def process_vampire_request_multiple(request: VampireMultipleRequest):
     """
     if not request.nli_items:
         raise HTTPException(status_code=400, detail="nli_items must not be empty")
+    for nli_item in request.nli_items.values():
+        if isinstance(nli_item, dict):
+            _reject_bad_bundles(nli_item.get("tptp_checks"))
 
     try:
         # run_vampire logs the request summary; this is only the arrival marker.

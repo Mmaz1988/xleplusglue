@@ -97,8 +97,8 @@ class ItemFolderTest(unittest.TestCase):
             folders.append(output_folder)
             return [], []
 
-        item = {"tptp_checks": [{"checks": {}, "assignment_id": "a0"},
-                                {"checks": {}, "assignment_id": "a1"}]}
+        item = {"tptp_checks": [{"checks": {}, "assignmentId": "a0"},
+                                {"checks": {}, "assignmentId": "a1"}]}
         with mock.patch.object(run_vampire, "run_tptp_vampire_batch", side_effect=fake_batch), \
                 mock.patch.object(run_vampire, "_ensure_not_cancelled"), \
                 mock.patch.object(run_vampire, "discourse_checks",

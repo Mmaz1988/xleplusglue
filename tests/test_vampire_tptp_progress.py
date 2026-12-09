@@ -87,13 +87,13 @@ def test_tptp_branch_persists_last_session_and_snapshots_progress():
                         "info_neg_check": {"tptp": "$true"},
                         "cons_pos_check": {"tptp": "$true"},
                         "cons_neg_check": {"tptp": "$true"},
-                    }, "assignment_id": "a1"},
+                    }, "assignmentId": "a1"},
                     {"checks": {
                         "info_pos_check": {"tptp": "$true"},
                         "info_neg_check": {"tptp": "$true"},
                         "cons_pos_check": {"tptp": "$true"},
                         "cons_neg_check": {"tptp": "$true"},
-                    }, "assignment_id": "a2"},
+                    }, "assignmentId": "a2"},
                 ],
             },
         },
@@ -186,7 +186,7 @@ def test_item_with_empty_tptp_checks_does_not_crash_the_batch():
                         "info_neg_check": {"tptp": "$true"},
                         "cons_pos_check": {"tptp": "$true"},
                         "cons_neg_check": {"tptp": "$true"},
-                    }, "assignment_id": "a1"},
+                    }, "assignmentId": "a1"},
                 ],
             },
             "item-empty": {
@@ -228,9 +228,9 @@ def test_a_cancelled_run_saves_the_branches_of_its_unfinished_item():
             raise run_vampire.VampireCancelled()
         return _fake_run_tptp_vampire_batch(*args, **kwargs)
 
-    bundle = {"checks": {"info_pos_check": {"tptp": "$true"}}, "assignment_id": "a1"}
+    bundle = {"checks": {"info_pos_check": {"tptp": "$true"}}, "assignmentId": "a1"}
     request = VampireMultipleRequest(
-        nli_items={"item-1": {"tptp_checks": [bundle, dict(bundle, assignment_id="a2")]}},
+        nli_items={"item-1": {"tptp_checks": [bundle, dict(bundle, assignmentId="a2")]}},
         vampire_preferences={"logic_type": 0, "model_building": False, "max_duration": 5},
         session_key="test-cancel-session",
     )
@@ -259,6 +259,24 @@ def test_empty_batch_is_rejected_by_the_endpoint():
         "nli_items": {}, "vampire_preferences": {},
     })
     check(response.status_code == 400, "an empty nli_items batch is refused, not accepted as ok")
+
+
+def test_a_bundle_vampire_cannot_read_is_rejected_by_both_endpoints():
+    """Entries are camelCase with their checks under `checks` (clean-up C11): a snake_case
+    spelling or flat checks used to be read as well, so neither shape can come back silently."""
+    from fastapi.testclient import TestClient
+    import vampire_endpoints
+
+    client = TestClient(vampire_endpoints.app)
+    checks = {"info_pos_check": {"tptp": "$true"}}
+    for bundle, why in (({"checks": checks, "assignment_id": "a1"}, "snake_case assignment id"),
+                        ({"checks": checks, "context_tptp": "q(a)"}, "snake_case context"),
+                        (checks, "checks not under 'checks'")):
+        single = client.post("/vampire_request", json={"text": "", "tptp_checks": [bundle]})
+        multiple = client.post("/vampire_multiple_request", json={
+            "nli_items": {"item-1": {"tptp_checks": [bundle]}}, "vampire_preferences": {}})
+        check(single.status_code == 400, f"/vampire_request refuses a bundle with {why}")
+        check(multiple.status_code == 400, f"/vampire_multiple_request refuses a bundle with {why}")
 
 
 def main():

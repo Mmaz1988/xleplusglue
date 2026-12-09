@@ -124,21 +124,6 @@ def _item_value(item, key, default=None):
     return getattr(item, key, default)
 
 
-def _bundle_value(bundle, *keys, default=""):
-    """First non-empty value among `keys`.
-
-    The clients are TypeScript and send camelCase; this module was written expecting
-    snake_case. `context_tptp` was read while both clients sent `contextTptp`, so the
-    fof(context, axiom, ...) line was never emitted by a mechanism that looked wired up.
-    Accept both spellings rather than pick a side and break the other caller.
-    """
-    for key in keys:
-        value = _item_value(bundle, key, None)
-        if value:
-            return value
-    return default
-
-
 def generate_translated_check_files(checks, axioms="", logic="fof", output_folder="tmp/current/", context_tptp=""):
     os.makedirs(output_folder, exist_ok=True)
     files = []
@@ -323,14 +308,14 @@ def _translate_grammar_axioms(grammar_axiom_sets, logic_type, tmp_root):
 def _single_lfgxdrt_request(request, tmp_root, logic_type, vampire_mode, max_duration, axioms, fallback):
     current_checks = []
     for index, tptp_bundle in enumerate(request.tptp_checks):
-        checks = _item_value(tptp_bundle, "checks", tptp_bundle)
+        checks = tptp_bundle["checks"]
         output_folder = os.path.join(tmp_root, "tptp", str(index))
         proof_files, results = run_tptp_vampire_batch(
             checks, axioms, logic_type, vampire_mode,
             max_duration, output_folder,
-            _bundle_value(tptp_bundle, "context_tptp", "contextTptp"), fallback)
+            tptp_bundle.get("contextTptp") or "", fallback)
         current_checks.append(_check(results, proof_files,
-                                     _bundle_value(tptp_bundle, "assignment_id", "assignmentId")))
+                                     tptp_bundle.get("assignmentId") or ""))
 
     return VampireResponse(
         context=[],
@@ -648,13 +633,13 @@ def _run_tptp_item(nli_item, axioms, logic_type, vampire_mode,
     for tptp_bundle in _item_value(nli_item, "tptp_checks", []):
         _ensure_not_cancelled(session_key)
         branch_root = os.path.join(item_root, str(branch_index))
-        tptp_checks = _item_value(tptp_bundle, "checks", tptp_bundle)
+        tptp_checks = tptp_bundle["checks"]
         proof_files, results = run_tptp_vampire_batch(
             tptp_checks, axioms, logic_type, vampire_mode,
             max_duration, branch_root,
-            _bundle_value(tptp_bundle, "context_tptp", "contextTptp"), fallback)
+            tptp_bundle.get("contextTptp") or "", fallback)
         checks.append(_check(results, proof_files,
-                             _bundle_value(tptp_bundle, "assignment_id", "assignmentId")))
+                             tptp_bundle.get("assignmentId") or ""))
         branch_index += 1
         if on_branch:
             on_branch(checks)

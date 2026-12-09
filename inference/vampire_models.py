@@ -12,6 +12,20 @@ class Context(BaseModel):
     semantic: str = ""
 
 
+def tptp_bundle_problem(bundle) -> Optional[str]:
+    """Why a tptp_checks entry cannot be run, else None. An entry nests its four checks under
+    `checks` and spells its other fields camelCase (`contextTptp`, `assignmentId`), as every
+    client sends them; a snake_case spelling would otherwise be dropped without a word."""
+    if not isinstance(bundle, dict):
+        return "a tptp_checks entry must be an object"
+    if not isinstance(bundle.get("checks"), dict):
+        return "a tptp_checks entry needs its checks under 'checks'"
+    stale = [key for key in ("context_tptp", "assignment_id") if key in bundle]
+    if stale:
+        return "tptp_checks entries spell these fields camelCase: " + ", ".join(stale)
+    return None
+
+
 class VampireRequest(BaseModel):
     text: str
     context: List[Context] = Field(default_factory=list)
