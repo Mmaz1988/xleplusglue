@@ -13,15 +13,16 @@ the "Vampire request ... items=1" log line, which reads as a run that finished i
 
 Runs against a fake redis (a dict), so no service needs to be up:
 
-    python3 tests/test_vampire_progress_store.py
+    python3 -m unittest Redis.tests.test_progress_store      (from the repo root, or /redis in the redis image)
 """
 import json
 import os
 import sys
 import time
 import types
+import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # the repo root
 
 # Same stub as tests/test_regression_session_versions.py: the store imports the redis client
 # at module scope only to build a connection in redis_client(), which these tests never call.
@@ -112,6 +113,13 @@ def main():
         test()
     print(f"\n{len(tests)} test(s) passed.")
 
+class ScriptTests(unittest.TestCase):
+    """The test_* functions above, for unittest (python3 -m unittest Redis.tests.test_progress_store)."""
+
+
+for _name, _test in list(globals().items()):
+    if _name.startswith("test_") and callable(_test):
+        setattr(ScriptTests, _name, lambda self, _test=_test: _test())
 
 if __name__ == "__main__":
     main()

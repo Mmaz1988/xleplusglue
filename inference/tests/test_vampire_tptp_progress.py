@@ -13,13 +13,14 @@ moves. See docs/plans/REGRESSION_ALIGNMENT_PLAN.md, Stage 1.
 Runs with every external dependency (Vampire subprocess, Redis CRUD service) faked out, so
 no service needs to be up:
 
-    python3 tests/test_vampire_tptp_progress.py
+    python3 inference/tests/test_vampire_tptp_progress.py
 """
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "inference"))
+_INFERENCE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(_INFERENCE))  # the repo root, for Redis.http_compression in a checkout
+sys.path.insert(0, _INFERENCE)
 
 import run_vampire  # noqa: E402
 from vampire_models import VampireMultipleRequest  # noqa: E402
@@ -286,6 +287,9 @@ def main():
         test()
     print(f"\n{len(tests)} test(s) passed.")
 
+from script_tests import as_test_case  # noqa: E402
+
+ScriptTests = as_test_case(globals())
 
 if __name__ == "__main__":
     main()
