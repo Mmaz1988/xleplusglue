@@ -15,15 +15,14 @@ Run directly:   python3 tests/test_lm_backend.py
 Run via pytest: pytest tests/test_lm_backend.py -v -s
 """
 
-import json
 import os
 import sys
-from urllib import request as urllib_request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("DUMP_REQUESTS", "0")
 
 import test_full_analysis_workflow as workflow  # noqa: E402
+import http_json  # noqa: E402
 
 LM_URL = os.environ.get("LM_URL", "http://localhost:8084")
 NO_RULES = os.path.join(workflow.REPO_ROOT, "liger_resources", "rules", "dummy_no_rules.txt")
@@ -40,11 +39,8 @@ EXAMPLES = {
 
 
 def embed_drs(syntax, drs, pairs):
-    payload = json.dumps({"syntax": syntax, "drs": drs, "pairs": pairs, "includeVectors": False}).encode()
-    req = urllib_request.Request(f"{LM_URL}/embed_drs", data=payload,
-                                 headers={"Content-Type": "application/json"}, method="POST")
-    with urllib_request.urlopen(req, timeout=300) as response:
-        return json.loads(response.read().decode())
+    return http_json.post_json(f"{LM_URL}/embed_drs",
+                               {"syntax": syntax, "drs": drs, "pairs": pairs, "includeVectors": False}, timeout=300)
 
 
 def run_example(sentence, expected):
@@ -83,10 +79,7 @@ def run_example(sentence, expected):
 
 
 def post_lm(path, payload):
-    req = urllib_request.Request(f"{LM_URL}{path}", data=json.dumps(payload).encode(),
-                                 headers={"Content-Type": "application/json"}, method="POST")
-    with urllib_request.urlopen(req, timeout=300) as response:
-        return json.loads(response.read().decode())
+    return http_json.post_json(f"{LM_URL}{path}", payload, timeout=300)
 
 
 # Two formally admissible antecedents for "it" (plus whatever else the rules admit).

@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(REPO, "tests", "probes"))
 os.environ.setdefault("DUMP_REQUESTS", "0")
 import test_presupposition_examples as pe  # noqa: E402
 import test_full_analysis_workflow as w  # noqa: E402
+import discourse_readings as dr  # noqa: E402
 import ambiguity_probe as ap  # noqa: E402
 
 DISCOURSES = dict(ap.DISCOURSES)
@@ -42,38 +43,21 @@ DISCOURSES.update({
 
 def readings(sentences, semantics, pragmatics):
     """(scope, structure, semantic graph, solution) for every accepted reading; rejected ones apart."""
-    parses = [w.liger_annotate(s, semantics)["solutions"] for s in sentences]
-    own = [w.derive_once(ps, f"s{i}") for i, ps in enumerate(parses)]
-    discourse = [((j,), r, parses[0][j]["structureJson"]) for j, rs in sorted(own[0].items()) for r in rs]
-    for k in range(1, len(sentences)):
-        discourse = w.append_sentence(sentences[:k + 1], semantics, parses,
-                                      [(t, r) for t, r, *_ in discourse], own[k])
-    by_parses = defaultdict(list)
-    for t, merged, structure, *_ in discourse:
-        by_parses[t].append((merged, structure))
     found, rejected = [], []
-    for t, combinations in by_parses.items():
-        v = ".".join(map(str, t))
-        for c, (merged, structure) in enumerate(combinations[:ap.MAX_COMBINATIONS]):
-            graph = w.reading(merged)["graph"]
-            base = w.liger_merge_structure(structure, graph)["structureJson"]
-            try:
-                applied = w.liger_apply_rules_to_structure(base, pragmatics, f"v{v}c{c}.json")
-            except RuntimeError as error:
-                rejected.append((f"v{v}/c{c}", f"rules failed: {str(error)[:200]}"))
-                continue
-            provenance = w._post_json(f"{w.LIGER_URL}/drs_provenance", {"syntax": structure, "drs": graph})
-            for r, annotation in enumerate(applied.get("annotations") or []):
-                scope = f"v{v}/c{c}/r{r}"
-                pcdrs = w._post_json(f"{w.GSWB_URL}/generate_pcdrs", {
-                    "semantic": w.reading(merged)["semString"], "parentSolutionId": scope,
-                    "mergedStructure": annotation["structureJson"], "rulesApplied": True,
-                    "includeSvg": False})
-                for x in pcdrs.get("rejected") or []:
-                    rejected.append((scope, x.get("rejection")))
-                for solution in pcdrs.get("solutions") or []:
-                    found.append({"scope": scope, "origin": f"v{v}/c{c}", "solution": solution,
-                                  "provenance": provenance})
+    provenance = None
+    for event in dr.events(sentences, semantics, pragmatics, ap.MAX_COMBINATIONS):
+        if event[0] == "rules failed":
+            rejected.append((event[1], event[2]))
+        elif event[0] == "combination":
+            _, _, merged, structure = event
+            provenance = w._post_json(f"{w.LIGER_URL}/drs_provenance",
+                                      {"syntax": structure, "drs": w.reading(merged)["graph"]})
+        else:
+            _, scope, origin, _, pcdrs = event
+            for x in pcdrs.get("rejected") or []:
+                rejected.append((scope, x.get("rejection")))
+            for solution in pcdrs.get("solutions") or []:
+                found.append({"scope": scope, "origin": origin, "solution": solution, "provenance": provenance})
     return found, rejected
 
 

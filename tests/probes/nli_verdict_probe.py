@@ -33,12 +33,13 @@ import os
 import re
 import sys
 import time
-import urllib.request
 import uuid
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 os.environ.setdefault("DUMP_REQUESTS", "0")
 import test_full_analysis_workflow as w  # noqa: E402
+import http_json  # noqa: E402
+from testsuites import read_testsuite  # noqa: E402,F401  (also nv.read_testsuite for other probes)
 
 # A Vampire batch or a large collapse can take longer than the workflow's 120 s.
 w.TIMEOUT_SECONDS = int(os.environ.get("PROBE_TIMEOUT", "1800"))
@@ -47,28 +48,6 @@ VAMPIRE_URL = os.environ.get("VAMPIRE_URL", "http://localhost:8082")
 LM_URL = os.environ.get("LM_URL", "http://localhost:8084")
 CHECK_NAMES = ("info_pos_check", "info_neg_check", "cons_pos_check", "cons_neg_check")
 LABELS = {"1": "entailment", "0": "neutral", "-1": "contradiction"}
-
-
-def read_testsuite(path):
-    """Items as {id, premises, conclusion, gold}: the regression view's block format
-    ({ premises ==== conclusion >>> label }, # comments) or its JSON (premises, conclusion,
-    gold_label)."""
-    text = open(path).read()
-    if path.endswith(".json"):
-        return [{"id": item.get("id") or f"n{i}", "premises": item["premises"],
-                 "conclusion": item["conclusion"] if isinstance(item["conclusion"], list) else [item["conclusion"]],
-                 "gold": str(item.get("gold_label"))} for i, item in enumerate(json.load(open(path)))]
-    items = []
-    lines = [line for line in text.splitlines() if not line.strip().startswith("#")]
-    for block in re.findall(r"\{(.*?)\}", "\n".join(lines), re.S):
-        body = [line.strip() for line in block.strip().splitlines() if line.strip()]
-        # A reading-only item (the ambiguity suite) has neither a conclusion nor a gold label.
-        split = body.index("====") if "====" in body else len(body)
-        label = next((line[3:].strip() for line in body if line.startswith(">>>")), None)
-        items.append({"id": f"n{len(items)}", "premises": [line for line in body[:split] if not line.startswith(">>>")],
-                      "conclusion": [line for line in body[split + 1:] if not line.startswith(">>>")],
-                      "gold": label})
-    return items
 
 
 def mapping_key(mapping):
@@ -406,12 +385,12 @@ def run_item(item, settings):
             "run_id": uuid.uuid4().hex})
         if status.get("status") != "ok":
             return {"label": None, "failure": f"Vampire run {status.get('status')}"}
-        with urllib.request.urlopen(f"{VAMPIRE_URL}/last_session/{session_key}") as response:
-            results = (json.loads(response.read().decode()).get("results") or {}).get(item["id"]) or []
+        results = (http_json.get_json(f"{VAMPIRE_URL}/last_session/{session_key}", timeout=1800)
+                   .get("results") or {}).get(item["id"]) or []
     finally:
         for path in (f"/last_session/{session_key}", f"/vampire_progress/{session_key}"):
             try:
-                urllib.request.urlopen(urllib.request.Request(f"{w.REDIS_URL}{path}", method="DELETE"))
+                http_json.request_json("DELETE", f"{w.REDIS_URL}{path}")
             except Exception:  # noqa: BLE001 -- cleanup only
                 pass
     if not results:
@@ -475,8 +454,7 @@ def main():
                              "in place of its stored text: what a session reloaded from disk would run")
     args = parser.parse_args()
 
-    with urllib.request.urlopen(f"{w.REDIS_URL}/regression_session/{args.session}") as response:
-        inputs = json.loads(response.read().decode())["inputs"]
+    inputs = http_json.get_json(f"{w.REDIS_URL}/regression_session/{args.session}", timeout=1800)["inputs"]
     w.GSWB_PREFERENCES = inputs["gswbPreferences"]
     vampire = inputs["vampirePreferences"]
     if args.selection:

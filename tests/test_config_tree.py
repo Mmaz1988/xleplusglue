@@ -23,12 +23,11 @@ checkout, which suits a locally started LiGER; against the Docker image set
 LIGER_CONFIG_PATH/LIGER_RULE_FILE_PATH/LIGER_GRAMMAR_DIR to paths inside it.
 """
 
-import json
 import os
 import re
 import sys
-import urllib.error
-import urllib.request
+
+import http_json  # noqa: E402  (tests/, next to this script)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIGER_URL = os.environ.get("LIGER_URL", "http://localhost:8080")
@@ -45,19 +44,12 @@ DIRECTIVE = re.compile(r"^[ \t]*--lexicon\(([^)\n]*)\)[ \t]*", re.MULTILINE)
 
 
 def post(endpoint, grammar):
-    request = urllib.request.Request(
-        f"{LIGER_URL}/{endpoint}",
-        data=json.dumps({"grammar": grammar}).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        sys.exit(f"FAIL /{endpoint} {grammar}: HTTP {e.code} {e.read().decode('utf-8', 'replace')}")
-    except urllib.error.URLError as e:
-        sys.exit(f"FAIL cannot reach LiGER at {LIGER_URL}: {e.reason}")
+        return http_json.post_json(f"{LIGER_URL}/{endpoint}", {"grammar": grammar}, timeout=60)
+    except http_json.HttpJsonError as e:
+        sys.exit(f"FAIL /{endpoint} {grammar}: HTTP {e.status} {e.body}")
+    except RuntimeError as e:
+        sys.exit(f"FAIL cannot reach LiGER at {LIGER_URL}: {e}")
 
 
 def absolutize(text, rule_file):

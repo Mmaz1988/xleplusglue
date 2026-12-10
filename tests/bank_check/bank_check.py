@@ -41,8 +41,9 @@ import json
 import os
 import re
 import sys
-import urllib.error
-import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import http_json  # noqa: E402  (tests/)
 
 LIGER, GSWB, REDIS = "http://localhost:8090", "http://localhost:8091", "http://localhost:8083"
 VAMPIRE = os.environ.get("VAMPIRE_URL", "http://localhost:8082")  # another Vampire, e.g. new code on :8092
@@ -50,15 +51,8 @@ DEFAULT_BANKS = ["prolog-simple", "prolog-simple-fstr", "basic-short-prolog"]
 
 
 def call(url, body=None):
-    data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(url, data, {"Content-Type": "application/json"},
-                                 method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=1800) as r:
-            raw = r.read()
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"{url}: HTTP {e.code}: {e.read()[:300]!r}") from None
-    return json.loads(raw) if raw else None
+    """GET without a body, else POST; a bank's Vampire run may take long."""
+    return http_json.request_json("POST" if body is not None else "GET", url, body, timeout=1800)
 
 
 def norm(text):
@@ -227,7 +221,7 @@ def check_vampire(key, session):
     finally:
         for path in (f"last_session/{session_key}", f"vampire_progress/{session_key}"):
             try:
-                urllib.request.urlopen(urllib.request.Request(f"{VAMPIRE}/{path}", method="DELETE"), timeout=60)
+                http_json.request_json("DELETE", f"{VAMPIRE}/{path}", timeout=60)
             except Exception:
                 pass
 
@@ -276,7 +270,7 @@ def run_vampire(key, items, prefs):
     finally:
         for path in (f"last_session/{session_key}", f"vampire_progress/{session_key}"):
             try:
-                urllib.request.urlopen(urllib.request.Request(f"{VAMPIRE}/{path}", method="DELETE"), timeout=60)
+                http_json.request_json("DELETE", f"{VAMPIRE}/{path}", timeout=60)
             except Exception:
                 pass
 

@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 os.environ.setdefault("DUMP_REQUESTS", "0")
 import test_presupposition_examples as pe  # noqa: E402  (sets grammar/rules paths)
 import test_full_analysis_workflow as w  # noqa: E402
+import discourse_readings as dr  # noqa: E402
 
 MAX_COMBINATIONS = 24  # reading combinations per parse pairing
 
@@ -44,38 +45,18 @@ DISCOURSES = {
 
 def readings(sentences, semantics, pragmatics):
     """(scope, solution, collapse) for every reading of the discourse."""
-    parses = [w.liger_annotate(s, semantics)["solutions"] for s in sentences]
-    own = [w.derive_once(ps, f"s{i}") for i, ps in enumerate(parses)]
-    discourse = [((j,), r, parses[0][j]["structureJson"]) for j, rs in sorted(own[0].items()) for r in rs]
-    for k in range(1, len(sentences)):
-        discourse = w.append_sentence(sentences[:k + 1], semantics, parses,
-                                      [(t, r) for t, r, *_ in discourse], own[k])
-    by_parses = {}
-    for t, merged, structure, *_ in discourse:
-        by_parses.setdefault(t, []).append((merged, structure))
-
     found = []
-    for t, combinations in by_parses.items():
-        v = ".".join(map(str, t))
-        for c, (merged, structure) in enumerate(combinations[:MAX_COMBINATIONS]):
-            base = w.liger_merge_structure(structure, w.reading(merged)["graph"])["structureJson"]
-            try:
-                applied = w.liger_apply_rules_to_structure(base, pragmatics, f"v{v}c{c}.json")
-            except RuntimeError as error:
-                found.append((f"v{v}/c{c}", None, f"rules failed: {str(error)[:200]}"))
-                continue
-            for r, annotation in enumerate(applied.get("annotations") or []):
-                scope = f"v{v}/c{c}/r{r}"
-                pcdrs = w._post_json(f"{w.GSWB_URL}/generate_pcdrs", {
-                    "semantic": w.reading(merged)["semString"], "parentSolutionId": scope,
-                    "mergedStructure": annotation["structureJson"], "rulesApplied": True,
-                    "includeSvg": False})
-                for rejected in pcdrs.get("rejected") or []:
-                    found.append((scope, rejected, "rejected: " + (rejected.get("rejection") or "")))
-                for solution in pcdrs.get("solutions") or []:
-                    collapsed = w._post_json(f"{w.GSWB_URL}/collapse_anaphora",
-                                             {"semantic": solution["semantic"], "parentSolutionId": solution["id"]})
-                    found.append((scope, solution, collapsed))
+    for event in dr.events(sentences, semantics, pragmatics, MAX_COMBINATIONS):
+        if event[0] == "rules failed":
+            found.append((event[1], None, event[2]))
+        elif event[0] == "branch":
+            _, scope, _, _, pcdrs = event
+            for rejected in pcdrs.get("rejected") or []:
+                found.append((scope, rejected, "rejected: " + (rejected.get("rejection") or "")))
+            for solution in pcdrs.get("solutions") or []:
+                collapsed = w._post_json(f"{w.GSWB_URL}/collapse_anaphora",
+                                         {"semantic": solution["semantic"], "parentSolutionId": solution["id"]})
+                found.append((scope, solution, collapsed))
     return found
 
 

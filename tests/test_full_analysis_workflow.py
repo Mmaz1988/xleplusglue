@@ -81,11 +81,11 @@ default but accumulates across runs instead of being cleared).
 """
 import itertools
 import json
+
+import http_json  # noqa: E402  (tests/, next to this script)
 import os
 import shutil
 import sys
-import urllib.error
-import urllib.request
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -201,32 +201,24 @@ SINGLE_SENTENCE_DISCOURSE_EXAMPLES = [
 TIMEOUT_SECONDS = 120
 
 def _request_json(method, url, payload=None):
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    request = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json"}, method=method
-    )
+    """http_json's request, with this script's request dumps and its hint to start the stack."""
+    hint = "Is the stack running? Start it with `docker compose up --build` from Docker/."
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-            body = response.read().decode("utf-8")
-            parsed = json.loads(body) if body else {}
-            _dump_request(url, method, payload, parsed)
-            return parsed
-    except urllib.error.HTTPError as error:
-        error_body = error.read().decode("utf-8", errors="replace")
+        parsed = http_json.request_json(method, url, payload, TIMEOUT_SECONDS)
+    except http_json.HttpJsonError as error:
         try:
-            error_response = json.loads(error_body) if error_body else {}
+            error_response = json.loads(error.body) if error.body else {}
         except json.JSONDecodeError:
-            error_response = {"raw": error_body}
-        _dump_request(url, method, payload, {"httpStatus": error.code, "error": error_response})
+            error_response = {"raw": error.body}
+        _dump_request(url, method, payload, {"httpStatus": error.status, "error": error_response})
         raise RuntimeError(
-            f"Request to {url} failed (HTTP Error {error.code}: {error_body[:500]}). "
-            f"Is the stack running? Start it with `docker compose up --build` from Docker/."
+            f"Request to {url} failed (HTTP Error {error.status}: {error.body[:500]}). {hint}"
         ) from error
-    except urllib.error.URLError as error:
-        raise RuntimeError(
-            f"Request to {url} failed ({error}). Is the stack running? "
-            f"Start it with `docker compose up --build` from Docker/."
-        ) from error
+    except RuntimeError as error:
+        raise RuntimeError(f"Request to {url} failed ({error}). {hint}") from error
+    parsed = parsed if parsed is not None else {}
+    _dump_request(url, method, payload, parsed)
+    return parsed
 
 
 def _post_json(url, payload):

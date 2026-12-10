@@ -28,11 +28,12 @@ usage (scratch servers; the session supplies the rule set and gswbPreferences):
   LIGER_URL=http://localhost:8090 GSWB_URL=http://localhost:8091 \\
       python3 tests/probes/rebase_probe.py <session key | session.json> [--builtin] [id filter]
 """
-import itertools, json, math, os, re, sys, time, urllib.request
+import itertools, json, math, os, re, sys, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 os.environ.setdefault("DUMP_REQUESTS", "0")
 import test_full_analysis_workflow as w  # noqa: E402
+import http_json  # noqa: E402
 
 MAX_COMBINATIONS = 24  # reading combinations per sequence variant
 REBASE_ERROR = int(os.environ.get("REBASE_ERROR", "0"))
@@ -58,8 +59,7 @@ BUILTIN = {
 def load_session(name):
     if os.path.exists(name):
         return json.load(open(name))
-    with urllib.request.urlopen(f"{REDIS_API}/regression_session/{name}") as response:
-        return json.loads(response.read().decode())
+    return http_json.get_json(f"{REDIS_API}/regression_session/{name}", timeout=1800)
 
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]

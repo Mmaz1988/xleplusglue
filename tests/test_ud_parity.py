@@ -21,7 +21,8 @@ import json
 import os
 import re
 import sys
-import urllib.request
+
+import http_json  # noqa: E402  (tests/, next to this script)
 from pathlib import Path
 
 LIGER_URL = os.environ.get('LIGER_URL', 'http://localhost:8080')
@@ -78,9 +79,7 @@ def fixture(suite, kind=''):
 
 
 def post(url, payload):
-    request = urllib.request.Request(url, json.dumps(payload).encode(), {'content-type': 'application/json'})
-    with urllib.request.urlopen(request, timeout=300) as response:
-        return json.loads(response.read())
+    return http_json.post_json(url, payload, timeout=300)
 
 
 def stage_rules(stage):

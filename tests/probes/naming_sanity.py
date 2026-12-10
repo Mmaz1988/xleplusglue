@@ -36,7 +36,8 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 os.environ.setdefault("DUMP_REQUESTS", "0")
 import test_presupposition_examples as pe  # noqa: E402  (sets grammar/rules paths)
-import test_full_analysis_workflow as w  # noqa: E402
+import test_full_analysis_workflow as w
+from testsuites import read_testsuite  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TESTSUITE = os.path.join(REPO_ROOT, "testsuites", "inference", "inference-anaphora.lfg")
@@ -288,16 +289,6 @@ def batch_problems(results, relations):
 # The pipeline, as regression runs it
 # ---------------------------------------------------------------------------------------------
 
-def testsuite_items():
-    text = open(TESTSUITE).read()
-    for n, block in enumerate(re.findall(r"\{(.*?)\}", text, re.S), start=1):
-        lines = [l.strip() for l in block.strip().splitlines() if l.strip()]
-        split = lines.index("====")
-        premises = lines[:split]
-        hypothesis = [l for l in lines[split + 1:] if not l.startswith(">>>")]
-        yield f"n{n}", premises, hypothesis
-
-
 def run(discourse_id, premises, hypothesis, semantics, pragmatics, stats):
     sentences = premises + hypothesis
     parsed = [w.liger_annotate(s, semantics) for s in sentences]
@@ -398,7 +389,7 @@ def main():
     import collections
     only = sys.argv[1] if len(sys.argv) > 1 else ""
     semantics, pragmatics = pe._rules()
-    discourses = [(i, p, h) for i, p, h in testsuite_items()]
+    discourses = [(item["id"], item["premises"], item["conclusion"]) for item in read_testsuite(TESTSUITE)]
     # An extra discourse's last sentence is its hypothesis, so it gets checks too.
     discourses += [(f"x{n}", d[:-1] or d, d[-1:] if len(d) > 1 else [])
                    for n, d in enumerate(EXTRA, start=1)]
