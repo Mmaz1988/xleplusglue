@@ -353,8 +353,8 @@ def run(discourse_id, premises, hypothesis, semantics, pragmatics, stats):
             checks = {}
             if hypothesis and premises:
                 checks = w._post_json(f"{w.GSWB_URL}/reasoning_check_asts", {
-                    "premiseAsts": [s["graph"] for s in combination[:n_premises]],
-                    "hypothesisAsts": [s["graph"] for s in combination[n_premises:]], "typed": True})["checks"]
+                    "premiseAsts": [w.reading(s)["graph"] for s in combination[:n_premises]],
+                    "hypothesisAsts": [w.reading(s)["graph"] for s in combination[n_premises:]], "typed": True})["checks"]
             base = w.liger_merge_structure(variant["structureJson"], w.reading(merged)["graph"])["structureJson"]
             applied = w.liger_apply_rules_to_structure(base, pragmatics, f"{scope}.json")
             for r, annotation in enumerate(applied.get("annotations") or []):

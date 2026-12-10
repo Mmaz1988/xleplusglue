@@ -411,9 +411,13 @@ def consistency_problems(structure, pcdrs_text):
     presupposed = {ref.split(":")[0] for b in presupposition_boxes(root) for ref in b.refs
                    if f"bind({ref.split(':')[0]})" in {t for t, _ in atoms(b)} or
                    f"acc({ref.split(':')[0]})" in {t for t, _ in atoms(b)}}
+    # A personal pronoun's "unbound" antecedent is a node of its own, marked UNBOUND (A: "/").
+    unbound = {f["sourceNode"] for f in facts if f.get("relationLabel") == "UNBOUND"}
     problems = []
     for fact in facts:
         label = fact.get("relationLabel")
+        if label == "POSSIBLE-ANT" and fact["targetNode"] in unbound:
+            continue
         if label == "POSSIBLE-ANT":
             anaphor = names.get(fact["sourceNode"], "?").split(":")[0]
             antecedent = names.get(fact["targetNode"], "?").split(":")[0]
