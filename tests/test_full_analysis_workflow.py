@@ -412,7 +412,6 @@ def semantic_part(solution):
     analysis = reading(solution)
     return {
         "id": analysis.get("semId"),
-        "solutionId": analysis.get("semId"),
         "syntacticOrigin": analysis.get("syntacticOrigin"),
         "semantic": analysis.get("semString"),
         "graph": analysis.get("graph"),
@@ -577,10 +576,10 @@ def run_sequence_semantics(sentence_1, sentence_2, rule_string):
 
     assert merged_semantic and merged_semantic.strip(), f"Sequence merge produced no semantic DRS: {merged}"
     assert reading(merged).get("graph"), f"Sequence merge produced no semantic graph: {merged}"
-    # GswbController.compositeSemanticId: ordered "<part.id or part.solutionId>"
+    # GswbController.compositeSemanticId: the ordered part ids
     # joined with "+", per ../xleplusglue-client/docs/analysis-data-model.md
     # ("Composite IDs and Provenance").
-    expected_id = "+".join(part["id"] or part["solutionId"] for part in parts)
+    expected_id = "+".join(part["id"] for part in parts)
     assert merged.get("id") == expected_id, (
         f"Unexpected merged solution id: {merged.get('id')!r} (expected {expected_id!r})"
     )
