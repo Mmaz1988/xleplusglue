@@ -28,6 +28,17 @@ class RedisApiError(Exception):
 _CALL_TIMEOUT_SECONDS = 60
 
 
+def _api_error(exc):
+    """The store's own status and detail (its `detail` field, else the body), for the caller --
+    notably a 409 schema refusal."""
+    body = exc.read().decode("utf-8", errors="replace")
+    try:
+        detail = json.loads(body).get("detail", body)
+    except (json.JSONDecodeError, AttributeError):
+        detail = body
+    return RedisApiError(exc.code, detail)
+
+
 def _call(path, method="GET", payload=None):
     url = f"{_crud_base_url()}{path}"
     data = None
@@ -42,12 +53,7 @@ def _call(path, method="GET", payload=None):
             body = resp.read().decode("utf-8")
             return json.loads(body) if body else None
     except error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        try:
-            detail = json.loads(body).get("detail", body)
-        except (json.JSONDecodeError, AttributeError):
-            detail = body
-        raise RedisApiError(exc.code, detail) from exc
+        raise _api_error(exc) from exc
 
 
 def _call_raw(path, method="GET", timeout=120):
@@ -69,12 +75,7 @@ def _call_raw(path, method="GET", timeout=120):
         with request.urlopen(req, timeout=timeout) as resp:
             return resp.read()
     except error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        try:
-            detail = json.loads(body).get("detail", body)
-        except (json.JSONDecodeError, AttributeError):
-            detail = body
-        raise RedisApiError(exc.code, detail) from exc
+        raise _api_error(exc) from exc
 
 
 def patch_regression_session_raw(session_key, body):
@@ -86,12 +87,7 @@ def patch_regression_session_raw(session_key, body):
         with request.urlopen(req, timeout=120) as resp:
             return resp.read()
     except error.HTTPError as exc:
-        raw = exc.read().decode("utf-8", errors="replace")
-        try:
-            detail = json.loads(raw).get("detail", raw)
-        except (json.JSONDecodeError, AttributeError):
-            detail = raw
-        raise RedisApiError(exc.code, detail) from exc
+        raise _api_error(exc) from exc
 
 
 def save_regression_session_raw(session_key, body):
@@ -108,12 +104,7 @@ def save_regression_session_raw(session_key, body):
         with request.urlopen(req, timeout=120) as resp:
             return resp.read()
     except error.HTTPError as exc:
-        raw = exc.read().decode("utf-8", errors="replace")
-        try:
-            detail = json.loads(raw).get("detail", raw)
-        except (json.JSONDecodeError, AttributeError):
-            detail = raw
-        raise RedisApiError(exc.code, detail) from exc
+        raise _api_error(exc) from exc
 
 
 def load_regression_session_skeleton_raw(session_key):
