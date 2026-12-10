@@ -1,5 +1,7 @@
 // Pragmatics core: shared hierarchies and templates, and the rules every later
 // pragmatics file builds on (syntax-semantics linking, coarguments). List it first.
+// glue-basic-drt: the inference grammar's rules (lfgxdrt_inference_grammar/liger/pragmatics/),
+// with this grammar's own grammatical functions.
 
 // HIERARCHIES
 
@@ -9,6 +11,8 @@ GF ::= SUBJ > OBJ > OBJ2 > OBL .
 //Templates
 GF := SUBJ | OBJ | OBL .
 
+DRS := IMP | NOT | MERGE | UPDATE | SUB | SCOPE .
+
 //Link DRs to their originating GFs
 DR-GF-LINK(#a, #d) := #a NODE_TYPE 'referent' & #a SRC %a & #b SYN-ID %b & %a == %b & #b ^(in_set>GLUE>g::>cproj) #c phi #d .
 
@@ -17,9 +21,21 @@ COARG-PATH(#a,#b,#c) := #a ^(@GF*:~(->PRED)) #b ^(@GF) #c.
 
 COARG(#a,#b) := @COARG-PATH(#a,#r,#s) & #s !(@GF) #b & id(#a) != id(#b).
 
-DR-PRECEDENCE(#a,#b) := #a NAME %a & #a NODE_TYPE referent &
-                        #b NAME %b & #b NODE_TYPE referent &
-			            id(%a) < id(%b).  
+//States a referent's state is evaluated in: its parents, a p-box's host included
+CONTEXT := IMP | NOT | MERGE | UPDATE | SUB | SCOPE | PRSP .
+
+DR-PRECEDENCE(#b,#d) := #a IN #b NAME %a & #b NODE_TYPE referent &
+                        #c IN #d NAME %b & #d NODE_TYPE referent &
+                        #c ^(@CONTEXT*) #e & #a !(POTENTIAL-ACC*) #e &
+                        id(#c) != id(#e) &
+                        #a NAME %s & #c NAME %t & id(%s) < id(%t) .
+
+//id(%a) < id(%b).
+
+DR-SEM(#a,#b) := #a SYNSEM #c s:: #b.
+
+//Sortal restriction: an anaphor (pronoun or presupposition) binds only a referent of its sort
+SORTAL-RESTRICTION(#a,#b) := #a SORT %q & #b SORT %r & %q == %r.
 
 // RULES
 
@@ -27,3 +43,6 @@ DR-PRECEDENCE(#a,#b) := #a NAME %a & #a NODE_TYPE referent &
 @DR-GF-LINK(#a,#d) ==> #a SYNSEM #d.
 
 @COARG(#a,#b) ==> #a COARG #b.
+
+//Default sort: referents without one (eventualities are v, degrees d) are entities
+#a NODE_TYPE 'referent' & #a NAME %a & -(#a SORT %b) ==> #a SORT e.

@@ -1,24 +1,47 @@
 // Presuppositions: binding of presupposed discourse referents (PRSP).
 // Needs pragmatics/core.liger before it.
+// glue-basic-drt: the inference grammar's rules (lfgxdrt_inference_grammar/liger/pragmatics/),
+// with this grammar's functions and without the rules for proper names and tensed complements
+// (the grammar marks neither: no NSYN, no TNS-ASP).
 
-DRS := IMP | NOT | IN | MERGE | SUB . 
+DRS := IMP | NOT | IN | MERGE | UPDATE | SUB | SCOPE .
 
-BIND-PATH(#a,#b) := #a ^(PRSP>@DRS*) #b & #a NAME %a & #b NAME %b & id(%b) < id(%a).
+//For definites restricting entities
+//A nested presupposition escapes its host: past a p-box, the path goes on to the states the host
+//p-box is evaluated in (PRSP), so it can be accommodated wherever its host can. The collapse
+//resolves nested p-boxes inside out (inner before outer); binders already escape (CONTEXT).
+ESCAPE := IMP | NOT | IN | MERGE | UPDATE | SUB | SCOPE | PRSP .
+BIND-PATH(#a,#b) := #a ^(PRSP>@ESCAPE*) #b & #a NAME %a & #b NAME %b & id(%b) < id(%a).
 
 BIND(#a) := #a ^(TERM1) #b & #b NAME 'bind' .
 
+//Binders come earlier: an earlier name, so two bind referents do not bind each other
+EARLIER(#d,#c) := #d NAME %d & #c NAME %c & id(%d) < id(%c) .
+
+//Embedding: grammatical functions and adjunct sets
+EMBED := SUBJ | OBJ | OBJ2 | OBL | COMP | XCOMP | ADJUNCT | in_set .
+
+//#e f-commands #f: #e is a function of an f-structure containing #f (Condition C)
+F-COMMAND(#e,#f) := #f ^(@EMBED*) #s & #s !(@EMBED) #e & id(#e) != id(#f) .
+
+//#e lies within #f (i-within-i: "the man with the telescope" is not the telescope)
+WITHIN(#e,#f) := #e ^(@EMBED+) #f .
+
+//Accommodation sites are boxes, named by their first state (a chain continues into the others)
+CHAIN := MERGE | UPDATE .
+
 //Presupposition rules
 
-//search for potential binders
-@BIND-PATH(#a,#b) ==> #a POTENTIAL-BINDER #b .
+//Accommodation sites: the p-box's host and every state above it
+@BIND-PATH(#a,#b) ==> #a POTENTIAL-ACC #b .
 
-//Check if DRs in PRSP have binders
-#a ^(POTENTIAL-BINDER) #b & #b IN #c & @BIND(#c) & #a IN #d &
-@DR-PRECEDENCE(#d,#c) ==> #c PRSP-ANT #d.
+//Binding: a presupposed referent may be bound by any accessible earlier referent that neither
+//f-commands it (Condition C: not "A man saw the man") nor lies within it (i-within-i); content is
+//left to ranking and to the collapse (partial match)
+@BIND(#c) & @DR-PRECEDENCE(#d,#c) & @SORTAL-RESTRICTION(#d,#c) &
+-(#c SYNSEM #f & #d SYNSEM #e & @F-COMMAND(#e,#f)) &
+-(#c SYNSEM #f & #d SYNSEM #e & @WITHIN(#e,#f)) ==> #c POSSIBLE-ANT #d .
 
-//search for bound referents 
-#a POTENTIAL-BINDER #b IN #c & #a IN #d & @BIND(#d) ==> #d POSSIBLE-BINDER #c .
-
-#a POTENTIAL-BINDER #b IN #c & #a IN #d & -(#d POSSIBLE-BINDER #c) ?+=> #d acc #d.
-
-@BIND(#d) & #d acc #d =-> #d acc #d.
+//Accommodation: at every site, whether or not the presupposition can also be bound
+//A site is a box, named by its first state: not a state a chain continues into (I10)
+#p POTENTIAL-ACC #s & -(#m @CHAIN #s) ==> #p POSSIBLE-ACC #s .
