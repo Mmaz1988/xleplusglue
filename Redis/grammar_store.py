@@ -1,0 +1,245 @@
+"""Grammar files kept in Redis, so the browser's grammar explorer and a LiGER can reach them.
+
+A store (default name `grammars`) mirrors the checkout's `grammars/` folder. It is
+persistent development state, not a session: no expiry, and it never shares keys with the
+regression store or the volatile analysis/chat documents. `tools/grammar_sync.py` keeps it
+and the checkout in step; see docs/plans/GRAMMAR_STORE_PLAN.md.
+
+Keys
+  grammar_store_index                 JSON list of store names
+  grammar_store:<store>:manifest      JSON {revision, files: {path: entry}}
+  grammar_store:<store>:file:<path>   JSON {text} or {base64}
+
+A manifest entry is {sha256, kind: text|binary, size, revision, updatedAt, updatedBy}, or a
+tombstone {deleted: true, revision, updatedAt, updatedBy} once the file is deleted, so a
+reader can tell "deleted since I last looked" from "never existed". `revision` is store-wide
+and increases with every change; an entry's `revision` is the one it last changed at.
+
+Every change is conditional on the sha256 the writer last saw (`base_sha256`; None for a
+file that should not exist yet). A mismatch raises GrammarStoreConflict and changes nothing,
+which is how two writers -- the explorer and the sync tool -- never overwrite each other.
+"""
+import base64
+import json
+import threading
+from datetime import datetime, timezone
+
+from Redis.grammar_paths import InvalidGrammarPath, is_text, normalize, sha256_of
+
+INDEX_KEY = "grammar_store_index"
+DEFAULT_STORE = "grammars"
+
+# One writer at a time: the manifest is read, changed and written back as one JSON value.
+# The API is a single uvicorn process, as for the regression store's locks.
+_WRITE_LOCK = threading.Lock()
+
+
+class GrammarStoreConflict(Exception):
+    def __init__(self, path, current_sha256, message):
+        super().__init__(message)
+        self.path = path
+        self.current_sha256 = current_sha256
+
+
+class InvalidStoreName(ValueError):
+    pass
+
+
+def _redis_client():
+    # Imported here so the sync tool's tests can load this module without the redis package.
+    from Redis.redis_store import redis_client
+    return redis_client()
+
+
+def _now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _check_store(store):
+    if not isinstance(store, str) or not store or not all(c.isalnum() or c in "-_" for c in store):
+        raise InvalidStoreName(f"store names are letters, digits, '-' and '_': {store!r}")
+    return store
+
+
+def _manifest_key(store):
+    return f"grammar_store:{store}:manifest"
+
+
+def _file_key(store, path):
+    return f"grammar_store:{store}:file:{path}"
+
+
+def _load_json(client, key):
+    raw = client.get(key)
+    if not raw:
+        return None
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8")
+    return json.loads(raw)
+
+
+def _load_manifest(client, store):
+    return _load_json(client, _manifest_key(store)) or {"revision": 0, "files": {}}
+
+
+def _live(entry):
+    return entry is not None and not entry.get("deleted")
+
+
+def list_stores(client=None):
+    client = client or _redis_client()
+    names = _load_json(client, INDEX_KEY) or []
+    stores = []
+    for name in names:
+        manifest = _load_manifest(client, name)
+        live = [e for e in manifest["files"].values() if _live(e)]
+        stores.append({"store": name, "revision": manifest["revision"], "fileCount": len(live)})
+    return {"stores": stores}
+
+
+def load_manifest(store=DEFAULT_STORE, since=None, client=None):
+    """The manifest; with `since`, only entries (tombstones included) changed after it."""
+    client = client or _redis_client()
+    manifest = _load_manifest(client, _check_store(store))
+    if since is not None:
+        since = int(since)
+        manifest = {
+            "revision": manifest["revision"],
+            "files": {p: e for p, e in manifest["files"].items() if e.get("revision", 0) > since},
+        }
+    manifest["store"] = store
+    return manifest
+
+
+def read_files(store, paths, client=None):
+    """{path: {text}|{base64}|None}, None for a path the store does not hold."""
+    client = client or _redis_client()
+    _check_store(store)
+    manifest = _load_manifest(client, store)
+    out = {}
+    for path in paths:
+        try:
+            path = normalize(path)
+        except InvalidGrammarPath:
+            out[path] = None
+            continue
+        if not _live(manifest["files"].get(path)):
+            out[path] = None
+            continue
+        out[path] = _load_json(client, _file_key(store, path))
+    return out
+
+
+def _check_base(manifest, path, base_sha256):
+    entry = manifest["files"].get(path)
+    current = entry["sha256"] if _live(entry) else None
+    if current != base_sha256:
+        if current is None:
+            message = f"{path} does not exist in the store"
+        elif base_sha256 is None:
+            message = f"{path} already exists in the store"
+        else:
+            message = f"{path} changed in the store since it was read"
+        raise GrammarStoreConflict(path, current, message)
+
+
+def _content(text, base64_data):
+    if (text is None) == (base64_data is None):
+        raise ValueError("give exactly one of text and base64")
+    if text is not None:
+        data = text.encode("utf-8")
+        return data, {"text": text}
+    data = base64.b64decode(base64_data, validate=True)
+    if is_text(data):
+        # A text file sent as bytes (the sync tool reads files as bytes) is still text.
+        return data, {"text": data.decode("utf-8")}
+    return data, {"base64": base64_data}
+
+
+def _register_store(client, store):
+    names = _load_json(client, INDEX_KEY) or []
+    if store not in names:
+        names.append(store)
+        client.set(INDEX_KEY, json.dumps(sorted(names)))
+
+
+def write_file(store, path, *, text=None, base64_data=None, base_sha256=None,
+               updated_by="unknown", client=None):
+    client = client or _redis_client()
+    _check_store(store)
+    path = normalize(path)
+    data, stored = _content(text, base64_data)
+    sha = sha256_of(data)
+    with _WRITE_LOCK:
+        manifest = _load_manifest(client, store)
+        _check_base(manifest, path, base_sha256)
+        entry = manifest["files"].get(path)
+        if _live(entry) and entry["sha256"] == sha:
+            return {"path": path, "sha256": sha, "revision": manifest["revision"], "changed": False}
+        revision = manifest["revision"] + 1
+        # File first, manifest second: the manifest is the commit point, so a crash in
+        # between leaves an orphan value rather than a manifest naming a missing file.
+        client.set(_file_key(store, path), json.dumps(stored))
+        manifest["files"][path] = {
+            "sha256": sha,
+            "kind": "text" if "text" in stored else "binary",
+            "size": len(data),
+            "revision": revision,
+            "updatedAt": _now_iso(),
+            "updatedBy": updated_by,
+        }
+        manifest["revision"] = revision
+        client.set(_manifest_key(store), json.dumps(manifest))
+        _register_store(client, store)
+    return {"path": path, "sha256": sha, "revision": revision, "changed": True}
+
+
+def _tombstone(manifest, path, revision, updated_by):
+    manifest["files"][path] = {
+        "deleted": True,
+        "revision": revision,
+        "updatedAt": _now_iso(),
+        "updatedBy": updated_by,
+    }
+
+
+def delete_file(store, path, *, base_sha256, updated_by="unknown", client=None):
+    client = client or _redis_client()
+    _check_store(store)
+    path = normalize(path)
+    if base_sha256 is None:
+        raise ValueError("deleting needs the sha256 of the file being deleted")
+    with _WRITE_LOCK:
+        manifest = _load_manifest(client, store)
+        _check_base(manifest, path, base_sha256)
+        revision = manifest["revision"] + 1
+        _tombstone(manifest, path, revision, updated_by)
+        manifest["revision"] = revision
+        client.set(_manifest_key(store), json.dumps(manifest))
+        client.delete(_file_key(store, path))
+    return {"path": path, "revision": revision}
+
+
+def rename_file(store, source, target, *, base_sha256, updated_by="unknown", client=None):
+    client = client or _redis_client()
+    _check_store(store)
+    source, target = normalize(source), normalize(target)
+    if source == target:
+        raise ValueError("source and target are the same path")
+    if base_sha256 is None:
+        raise ValueError("renaming needs the sha256 of the file being renamed")
+    with _WRITE_LOCK:
+        manifest = _load_manifest(client, store)
+        _check_base(manifest, source, base_sha256)
+        _check_base(manifest, target, None)
+        stored = _load_json(client, _file_key(store, source))
+        revision = manifest["revision"] + 1
+        client.set(_file_key(store, target), json.dumps(stored))
+        moved = dict(manifest["files"][source])
+        moved.update({"revision": revision, "updatedAt": _now_iso(), "updatedBy": updated_by})
+        manifest["files"][target] = moved
+        _tombstone(manifest, source, revision, updated_by)
+        manifest["revision"] = revision
+        client.set(_manifest_key(store), json.dumps(manifest))
+        client.delete(_file_key(store, source))
+    return {"source": source, "target": target, "sha256": moved["sha256"], "revision": revision}

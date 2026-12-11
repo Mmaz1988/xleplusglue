@@ -1,10 +1,14 @@
 import logging
 import os
 import threading
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from Redis import grammar_store
+from Redis.grammar_paths import InvalidGrammarPath
+from Redis.grammar_store import GrammarStoreConflict, InvalidStoreName
 from Redis.http_compression import add_compression
 from Redis.redis_store import (
     UnsupportedSchemaVersion,
@@ -338,3 +342,75 @@ def delete_gswb_batch_session(session_key: str):
         return clear_gswb_batch_session(session_key)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+# --- Grammar store (docs/plans/GRAMMAR_STORE_PLAN.md) -------------------------------------
+# Grammar files in Redis for the client's grammar explorer and LiGER's /use_stored_grammar;
+# tools/grammar_sync.py keeps a store and the checkout's grammars/ in step. Every change
+# names the sha256 it was based on: a mismatch is 409 with the store's current sha256.
+
+
+def _grammar_store_call(call):
+    try:
+        return call()
+    except GrammarStoreConflict as exc:
+        raise HTTPException(status_code=409, detail={
+            "message": str(exc), "path": exc.path, "currentSha256": exc.current_sha256,
+        })
+    except (InvalidGrammarPath, InvalidStoreName, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/grammar_stores")
+def get_grammar_stores():
+    return _grammar_store_call(grammar_store.list_stores)
+
+
+@app.get("/grammar_store/{store}/manifest")
+def get_grammar_store_manifest(store: str, since: Optional[int] = None):
+    return _grammar_store_call(lambda: grammar_store.load_manifest(store, since=since))
+
+
+@app.post("/grammar_store/{store}/read")
+def post_grammar_store_read(store: str, payload: dict):
+    paths = payload.get("paths")
+    if not isinstance(paths, list):
+        raise HTTPException(status_code=422, detail="body needs a 'paths' list")
+    return _grammar_store_call(lambda: {"files": grammar_store.read_files(store, paths)})
+
+
+@app.put("/grammar_store/{store}/file")
+def put_grammar_store_file(store: str, payload: dict):
+    return _grammar_store_call(lambda: grammar_store.write_file(
+        store,
+        payload.get("path"),
+        text=payload.get("text"),
+        base64_data=payload.get("base64"),
+        base_sha256=payload.get("baseSha256"),
+        updated_by=payload.get("updatedBy") or "unknown",
+    ))
+
+
+@app.post("/grammar_store/{store}/delete")
+def post_grammar_store_delete(store: str, payload: dict):
+    return _grammar_store_call(lambda: grammar_store.delete_file(
+        store,
+        payload.get("path"),
+        base_sha256=payload.get("baseSha256"),
+        updated_by=payload.get("updatedBy") or "unknown",
+    ))
+
+
+@app.post("/grammar_store/{store}/rename")
+def post_grammar_store_rename(store: str, payload: dict):
+    return _grammar_store_call(lambda: grammar_store.rename_file(
+        store,
+        payload.get("source"),
+        payload.get("target"),
+        base_sha256=payload.get("baseSha256"),
+        updated_by=payload.get("updatedBy") or "unknown",
+    ))
