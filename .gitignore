@@ -56,6 +56,11 @@ __pycache__/
 /vampire_build_mac/
 /redis-data/
 /tmp/
+# Redis snapshots kept locally, not in git (the folder itself stays)
+/redis_backup/*
+!/redis_backup/.gitkeep
+# LiGER runtime scripts
+/liger_resources/tmp/
 
 # XLE testsuite backup files (the non-~ variants are already ignored above)
 /testsuites/*.errors~
