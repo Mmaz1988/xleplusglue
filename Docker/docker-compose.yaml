@@ -52,7 +52,6 @@ services:
     # linux/amd64 means also switching VAMPIRE_ARCH to Linux-X64 in Dockerfile-vampire.
     ports:
       - '8082:8082'
-    privileged: true  # Add this to enable privileged mode
     environment:
       REDIS_API_URL: http://redis:8083
       # Root log level for the FastAPI service; DEBUG restores the per-check
