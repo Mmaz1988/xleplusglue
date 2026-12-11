@@ -30,9 +30,9 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, ".."))
 os.environ.setdefault("DUMP_REQUESTS", "0")
 import discriminant_probe as dp  # noqa: E402
-import nli_verdict_probe as nv  # noqa: E402
 import test_presupposition_examples as pe  # noqa: E402
 import test_ud_parity as ud  # noqa: E402
+from testsuites import read_testsuite  # noqa: E402
 
 ud.LIGER_URL = os.environ.get("LIGER_URL", ud.LIGER_URL)
 ud.GSWB_URL = os.environ.get("GSWB_URL", ud.GSWB_URL)
@@ -44,7 +44,7 @@ SUITES = ["inference-anaphora", "inference-basic-short", "inference-basic", "inf
 
 def items(suites):
     for suite in suites:
-        for item in nv.read_testsuite(os.path.join(SUITE_DIR, suite + ".lfg")):
+        for item in read_testsuite(os.path.join(SUITE_DIR, suite + ".lfg")):
             yield f"{suite}:{item['id']}", item["premises"] + item["conclusion"]
 
 
