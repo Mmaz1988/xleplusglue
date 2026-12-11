@@ -132,7 +132,7 @@ def load_manifest(store=DEFAULT_STORE, since=None, client=None):
 
 
 def read_files(store, paths, revision=None, client=None):
-    """{path: {text}|{base64}|None}, None for a path the store does not hold. With
+    """{path: {text|base64, sha256}|None}, None for a path the store does not hold. With
     `revision`, as of that snapshot (SnapshotGone when it is not in the history)."""
     client = client or _redis_client()
     _check_store(store)
@@ -151,7 +151,12 @@ def read_files(store, paths, revision=None, client=None):
             out[path] = None
             continue
         entry = files.get(normalized)
-        out[path] = _load_json(client, _blob_key(store, entry["sha256"])) if _live(entry) else None
+        if not _live(entry):
+            out[path] = None
+            continue
+        content = _load_json(client, _blob_key(store, entry["sha256"]))
+        # The sha comes along, so a reader holds the exact base for its next save.
+        out[path] = None if content is None else {**content, "sha256": entry["sha256"]}
     return out
 
 

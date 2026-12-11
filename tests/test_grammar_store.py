@@ -50,7 +50,7 @@ class GrammarStoreTest(unittest.TestCase):
         self.assertEqual(result["revision"], 1)
         self.assertEqual(result["sha256"], sha256_of("A\n"))
         files = gs.read_files("grammars", ["dev/a.lfg.glue", "dev/missing.lfg"], client=self.client)
-        self.assertEqual(files["dev/a.lfg.glue"], {"text": "A\n"})
+        self.assertEqual(files["dev/a.lfg.glue"], {"text": "A\n", "sha256": sha256_of("A\n")})
         self.assertIsNone(files["dev/missing.lfg"])
         self.assertEqual(gs.list_stores(client=self.client)["stores"],
                          [{"store": "grammars", "revision": 1, "fileCount": 1}])
@@ -61,7 +61,7 @@ class GrammarStoreTest(unittest.TestCase):
             self.write("a.lfg", "B")
         self.assertEqual(caught.exception.current_sha256, first["sha256"])
         self.assertEqual(gs.read_files("grammars", ["a.lfg"], client=self.client)["a.lfg"],
-                         {"text": "A"}, "a refused write changes nothing")
+                         {"text": "A", "sha256": sha256_of("A")}, "a refused write changes nothing")
 
     def test_update_needs_the_current_sha(self):
         first = self.write("a.lfg", "A")
@@ -111,8 +111,8 @@ class GrammarStoreTest(unittest.TestCase):
         self.assertEqual(moved["revision"], 3)
         files = gs.read_files("grammars", ["a.lfg", "sub/c.lfg", "b.lfg"], client=self.client)
         self.assertIsNone(files["a.lfg"])
-        self.assertEqual(files["sub/c.lfg"], {"text": "A"})
-        self.assertEqual(files["b.lfg"], {"text": "B"})
+        self.assertEqual(files["sub/c.lfg"], {"text": "A", "sha256": sha256_of("A")})
+        self.assertEqual(files["b.lfg"], {"text": "B", "sha256": sha256_of("B")})
         self.assertEqual(b["revision"], 2)
 
     def test_binary_and_text_sent_as_bytes(self):
@@ -127,14 +127,14 @@ class GrammarStoreTest(unittest.TestCase):
         gs.write_file("grammars", "lex.lfg", base64_data=base64.b64encode(text.encode()).decode(),
                       client=self.client)
         self.assertEqual(gs.read_files("grammars", ["lex.lfg"], client=self.client)["lex.lfg"],
-                         {"text": text})
+                         {"text": text, "sha256": sha256_of(text)})
         self.assertEqual(gs.load_manifest("grammars", client=self.client)["files"]["lex.lfg"]["sha256"],
                          sha256_of(text))
 
     def test_stores_are_separate(self):
         self.write("a.lfg", "A", store="grammars")
         self.write("a.lfg", "other", store="scratch")
-        self.assertEqual(gs.read_files("grammars", ["a.lfg"], client=self.client)["a.lfg"], {"text": "A"})
+        self.assertEqual(gs.read_files("grammars", ["a.lfg"], client=self.client)["a.lfg"], {"text": "A", "sha256": sha256_of("A")})
         self.assertEqual(json.loads(self.client.values[gs.INDEX_KEY]), ["grammars", "scratch"])
         with self.assertRaises(gs.InvalidStoreName):
             self.write("a.lfg", "A", store="../x")
@@ -163,9 +163,9 @@ class GrammarStoreHistoryTest(unittest.TestCase):
         self.write("c.lfg", "C")
 
         old = gs.read_files("grammars", ["a.lfg", "b.lfg", "c.lfg"], revision=2, client=self.client)
-        self.assertEqual(old, {"a.lfg": {"text": "A1"}, "b.lfg": {"text": "B1"}, "c.lfg": None})
+        self.assertEqual(old, {"a.lfg": {"text": "A1", "sha256": sha256_of("A1")}, "b.lfg": {"text": "B1", "sha256": sha256_of("B1")}, "c.lfg": None})
         now = gs.read_files("grammars", ["a.lfg", "b.lfg"], client=self.client)
-        self.assertEqual(now, {"a.lfg": {"text": "A2"}, "b.lfg": None})
+        self.assertEqual(now, {"a.lfg": {"text": "A2", "sha256": sha256_of("A2")}, "b.lfg": None})
         again = gs.pin_snapshot("grammars", revision=2, client=self.client)
         self.assertEqual((again["revision"], again["currentRevision"]), (2, 5))
 
@@ -194,7 +194,7 @@ class GrammarStoreHistoryTest(unittest.TestCase):
             with self.assertRaises(gs.SnapshotGone):
                 gs.read_files("grammars", ["a.lfg"], revision=2, client=self.client)
             self.assertEqual(gs.read_files("grammars", ["a.lfg"], revision=1, client=self.client)["a.lfg"],
-                             {"text": "v1"})
+                             {"text": "v1", "sha256": sha256_of("v1")})
             self.assertEqual(len(self.blobs()), 2, "v2's blob went with r2; v1 and v3 stay")
         finally:
             gs.SNAPSHOT_LIMIT = old_limit
@@ -203,7 +203,7 @@ class GrammarStoreHistoryTest(unittest.TestCase):
         self.write("a.lfg", "same")
         self.write("b.lfg", "same")
         self.write("a.lfg", "different")
-        self.assertEqual(gs.read_files("grammars", ["b.lfg"], client=self.client)["b.lfg"], {"text": "same"})
+        self.assertEqual(gs.read_files("grammars", ["b.lfg"], client=self.client)["b.lfg"], {"text": "same", "sha256": sha256_of("same")})
 
 
 class GrammarPathsTest(unittest.TestCase):
