@@ -42,6 +42,8 @@ services:
     environment:
       # Raise to DEBUG for the per-rule detail; logback reads this from the env.
       LIGER_LOG_LEVEL: ${LIGER_LOG_LEVEL:-INFO}
+      # /use_stored_grammar reads grammar stores from the Redis API (GRAMMAR_STORE_PLAN.md).
+      GRAMMAR_STORE_URL: http://redis:8083
   vampire:
     build:
       dockerfile: Docker/Dockerfile-vampire
