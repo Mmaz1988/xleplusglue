@@ -54,8 +54,10 @@ class CascRetryTest(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def retry(self, results, files):
+        # Files are removed only with VAMPIRE_KEEP_TPTP off; the live container turns it on.
         with mock.patch.object(run_vampire, "massacer", side_effect=fake_massacer), \
-                mock.patch.object(run_vampire, "_ensure_not_cancelled"):
+                mock.patch.object(run_vampire, "_ensure_not_cancelled"), \
+                mock.patch.object(run_vampire, "KEEP_TPTP_FILES", False):
             return run_vampire._retry_undecided_with_casc(results, files, 3, self.output_folder)
 
     def test_files_left_by_an_earlier_run_are_not_run_or_taken_over(self):
