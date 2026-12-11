@@ -6,14 +6,20 @@ regression store or the volatile analysis/chat documents. `tools/grammar_sync.py
 and the checkout in step; see docs/plans/GRAMMAR_STORE_PLAN.md.
 
 Keys
-  grammar_store_index                 JSON list of store names
-  grammar_store:<store>:manifest      JSON {revision, files: {path: entry}}
-  grammar_store:<store>:file:<path>   JSON {text} or {base64}
+  grammar_store_index                      JSON list of store names
+  grammar_store:<store>:manifest           JSON {revision, files: {path: entry}}
+  grammar_store:<store>:blob:<sha256>      JSON {text} or {base64}: content, shared by sha
+  grammar_store:<store>:snapshot:<rev>     JSON {revision, files: {path: entry}, pinnedAt}
+  grammar_store:<store>:snapshots          JSON [{revision, pinnedAt}], most recent first
 
 A manifest entry is {sha256, kind: text|binary, size, revision, updatedAt, updatedBy}, or a
 tombstone {deleted: true, revision, updatedAt, updatedBy} once the file is deleted, so a
 reader can tell "deleted since I last looked" from "never existed". `revision` is store-wide
 and increases with every change; an entry's `revision` is the one it last changed at.
+
+History: a revision a LiGER parsed with is pinned as a snapshot (`pin_snapshot`), so a
+session that recorded it can be restored exactly. The SNAPSHOT_LIMIT most recently used
+snapshots are kept; a blob goes once neither the manifest nor a kept snapshot names it.
 
 Every change is conditional on the sha256 the writer last saw (`base_sha256`; None for a
 file that should not exist yet). A mismatch raises GrammarStoreConflict and changes nothing,
@@ -21,6 +27,7 @@ which is how two writers -- the explorer and the sync tool -- never overwrite ea
 """
 import base64
 import json
+import os
 import threading
 from datetime import datetime, timezone
 
@@ -28,6 +35,7 @@ from Redis.grammar_paths import InvalidGrammarPath, is_text, normalize, sha256_o
 
 INDEX_KEY = "grammar_store_index"
 DEFAULT_STORE = "grammars"
+SNAPSHOT_LIMIT = int(os.getenv("GRAMMAR_STORE_SNAPSHOTS", "50"))
 
 # One writer at a time: the manifest is read, changed and written back as one JSON value.
 # The API is a single uvicorn process, as for the regression store's locks.
@@ -43,6 +51,10 @@ class GrammarStoreConflict(Exception):
 
 class InvalidStoreName(ValueError):
     pass
+
+
+class SnapshotGone(LookupError):
+    """The revision asked for is not (or no longer) in the store's history."""
 
 
 def _redis_client():
@@ -65,8 +77,16 @@ def _manifest_key(store):
     return f"grammar_store:{store}:manifest"
 
 
-def _file_key(store, path):
-    return f"grammar_store:{store}:file:{path}"
+def _blob_key(store, sha):
+    return f"grammar_store:{store}:blob:{sha}"
+
+
+def _snapshot_key(store, revision):
+    return f"grammar_store:{store}:snapshot:{int(revision)}"
+
+
+def _snapshots_key(store):
+    return f"grammar_store:{store}:snapshots"
 
 
 def _load_json(client, key):
@@ -111,22 +131,27 @@ def load_manifest(store=DEFAULT_STORE, since=None, client=None):
     return manifest
 
 
-def read_files(store, paths, client=None):
-    """{path: {text}|{base64}|None}, None for a path the store does not hold."""
+def read_files(store, paths, revision=None, client=None):
+    """{path: {text}|{base64}|None}, None for a path the store does not hold. With
+    `revision`, as of that snapshot (SnapshotGone when it is not in the history)."""
     client = client or _redis_client()
     _check_store(store)
-    manifest = _load_manifest(client, store)
+    if revision is None:
+        files = _load_manifest(client, store)["files"]
+    else:
+        snapshot = _load_json(client, _snapshot_key(store, revision))
+        if snapshot is None:
+            raise SnapshotGone(f"revision {revision} of '{store}' is not in the store's history")
+        files = snapshot["files"]
     out = {}
     for path in paths:
         try:
-            path = normalize(path)
+            normalized = normalize(path)
         except InvalidGrammarPath:
             out[path] = None
             continue
-        if not _live(manifest["files"].get(path)):
-            out[path] = None
-            continue
-        out[path] = _load_json(client, _file_key(store, path))
+        entry = files.get(normalized)
+        out[path] = _load_json(client, _blob_key(store, entry["sha256"])) if _live(entry) else None
     return out
 
 
@@ -177,9 +202,10 @@ def write_file(store, path, *, text=None, base64_data=None, base_sha256=None,
         if _live(entry) and entry["sha256"] == sha:
             return {"path": path, "sha256": sha, "revision": manifest["revision"], "changed": False}
         revision = manifest["revision"] + 1
-        # File first, manifest second: the manifest is the commit point, so a crash in
-        # between leaves an orphan value rather than a manifest naming a missing file.
-        client.set(_file_key(store, path), json.dumps(stored))
+        # Blob first, manifest second: the manifest is the commit point, so a crash in
+        # between leaves an orphan blob rather than a manifest naming a missing one.
+        client.set(_blob_key(store, sha), json.dumps(stored))
+        old_sha = entry["sha256"] if _live(entry) else None
         manifest["files"][path] = {
             "sha256": sha,
             "kind": "text" if "text" in stored else "binary",
@@ -191,6 +217,7 @@ def write_file(store, path, *, text=None, base64_data=None, base_sha256=None,
         manifest["revision"] = revision
         client.set(_manifest_key(store), json.dumps(manifest))
         _register_store(client, store)
+        _release(client, store, manifest, [old_sha])
     return {"path": path, "sha256": sha, "revision": revision, "changed": True}
 
 
@@ -216,7 +243,7 @@ def delete_file(store, path, *, base_sha256, updated_by="unknown", client=None):
         _tombstone(manifest, path, revision, updated_by)
         manifest["revision"] = revision
         client.set(_manifest_key(store), json.dumps(manifest))
-        client.delete(_file_key(store, path))
+        _release(client, store, manifest, [base_sha256])
     return {"path": path, "revision": revision}
 
 
@@ -232,14 +259,84 @@ def rename_file(store, source, target, *, base_sha256, updated_by="unknown", cli
         manifest = _load_manifest(client, store)
         _check_base(manifest, source, base_sha256)
         _check_base(manifest, target, None)
-        stored = _load_json(client, _file_key(store, source))
         revision = manifest["revision"] + 1
-        client.set(_file_key(store, target), json.dumps(stored))
         moved = dict(manifest["files"][source])
         moved.update({"revision": revision, "updatedAt": _now_iso(), "updatedBy": updated_by})
         manifest["files"][target] = moved
         _tombstone(manifest, source, revision, updated_by)
         manifest["revision"] = revision
         client.set(_manifest_key(store), json.dumps(manifest))
-        client.delete(_file_key(store, source))
     return {"source": source, "target": target, "sha256": moved["sha256"], "revision": revision}
+
+
+# --- History -------------------------------------------------------------------------------
+
+def _load_snapshot_index(client, store):
+    return _load_json(client, _snapshots_key(store)) or []
+
+
+def _referenced(client, store, manifest):
+    shas = {e["sha256"] for e in manifest["files"].values() if _live(e)}
+    for item in _load_snapshot_index(client, store):
+        snapshot = _load_json(client, _snapshot_key(store, item["revision"])) or {"files": {}}
+        shas.update(e["sha256"] for e in snapshot["files"].values())
+    return shas
+
+
+def _release(client, store, manifest, shas):
+    """Deletes the blobs among `shas` that nothing references any more."""
+    shas = {s for s in shas if s}
+    if not shas:
+        return
+    for sha in shas - _referenced(client, store, manifest):
+        client.delete(_blob_key(store, sha))
+
+
+def pin_snapshot(store, revision=None, client=None):
+    """Keeps a revision in the history and returns it as {revision, currentRevision, files}.
+
+    Without `revision`, the current one is pinned. With one, it is re-pinned (counted as
+    just used) if the history still has it, else SnapshotGone. Pinning the oldest out of
+    a full history drops it, and the blobs only it named.
+    """
+    client = client or _redis_client()
+    _check_store(store)
+    with _WRITE_LOCK:
+        manifest = _load_manifest(client, store)
+        current = manifest["revision"]
+        if revision is None or int(revision) == current:
+            revision = current
+            snapshot = _load_json(client, _snapshot_key(store, revision))
+            if snapshot is None:
+                snapshot = {
+                    "revision": revision,
+                    "files": {p: {k: e[k] for k in ("sha256", "kind", "size")}
+                              for p, e in manifest["files"].items() if _live(e)},
+                }
+        else:
+            revision = int(revision)
+            snapshot = _load_json(client, _snapshot_key(store, revision))
+            if snapshot is None:
+                raise SnapshotGone(f"revision {revision} of '{store}' is not in the "
+                                   f"store's history (the store is at {current})")
+        snapshot["pinnedAt"] = _now_iso()
+        client.set(_snapshot_key(store, revision), json.dumps(snapshot))
+        index = [i for i in _load_snapshot_index(client, store) if i["revision"] != revision]
+        index.insert(0, {"revision": revision, "pinnedAt": snapshot["pinnedAt"]})
+        kept, dropped = index[:SNAPSHOT_LIMIT], index[SNAPSHOT_LIMIT:]
+        client.set(_snapshots_key(store), json.dumps(kept))
+        if dropped:
+            gone_shas = set()
+            for item in dropped:
+                old = _load_json(client, _snapshot_key(store, item["revision"])) or {"files": {}}
+                gone_shas.update(e["sha256"] for e in old["files"].values())
+                client.delete(_snapshot_key(store, item["revision"]))
+            _release(client, store, manifest, gone_shas)
+    return {"store": store, "revision": revision, "currentRevision": current,
+            "files": snapshot["files"]}
+
+
+def list_snapshots(store, client=None):
+    client = client or _redis_client()
+    _check_store(store)
+    return {"store": store, "snapshots": _load_snapshot_index(client, store)}

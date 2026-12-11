@@ -86,7 +86,8 @@ class GrammarStoreTest(unittest.TestCase):
         manifest = gs.load_manifest("grammars", client=self.client)
         self.assertTrue(manifest["files"]["a.lfg"]["deleted"])
         self.assertEqual(manifest["revision"], 3)
-        self.assertNotIn("grammar_store:grammars:file:a.lfg", self.client.values)
+        self.assertNotIn(f"grammar_store:grammars:blob:{a['sha256']}", self.client.values,
+                         "a blob nothing names any more is deleted")
         changed = gs.load_manifest("grammars", since=2, client=self.client)["files"]
         self.assertEqual(list(changed), ["a.lfg"])
         self.assertIsNone(gs.read_files("grammars", ["a.lfg"], client=self.client)["a.lfg"])
@@ -137,6 +138,72 @@ class GrammarStoreTest(unittest.TestCase):
         self.assertEqual(json.loads(self.client.values[gs.INDEX_KEY]), ["grammars", "scratch"])
         with self.assertRaises(gs.InvalidStoreName):
             self.write("a.lfg", "A", store="../x")
+
+
+class GrammarStoreHistoryTest(unittest.TestCase):
+    def setUp(self):
+        self.client = FakeRedis()
+
+    def write(self, path, text):
+        entry = gs.load_manifest("grammars", client=self.client)["files"].get(path)
+        base = entry["sha256"] if entry and not entry.get("deleted") else None
+        return gs.write_file("grammars", path, text=text, base_sha256=base, client=self.client)
+
+    def blobs(self):
+        return {k for k in self.client.values if ":blob:" in k}
+
+    def test_a_pinned_revision_reads_as_it_was(self):
+        self.write("a.lfg", "A1")
+        self.write("b.lfg", "B1")
+        pinned = gs.pin_snapshot("grammars", client=self.client)
+        self.assertEqual((pinned["revision"], pinned["currentRevision"]), (2, 2))
+        self.write("a.lfg", "A2")
+        b = gs.load_manifest("grammars", client=self.client)["files"]["b.lfg"]["sha256"]
+        gs.delete_file("grammars", "b.lfg", base_sha256=b, client=self.client)
+        self.write("c.lfg", "C")
+
+        old = gs.read_files("grammars", ["a.lfg", "b.lfg", "c.lfg"], revision=2, client=self.client)
+        self.assertEqual(old, {"a.lfg": {"text": "A1"}, "b.lfg": {"text": "B1"}, "c.lfg": None})
+        now = gs.read_files("grammars", ["a.lfg", "b.lfg"], client=self.client)
+        self.assertEqual(now, {"a.lfg": {"text": "A2"}, "b.lfg": None})
+        again = gs.pin_snapshot("grammars", revision=2, client=self.client)
+        self.assertEqual((again["revision"], again["currentRevision"]), (2, 5))
+
+    def test_an_unpinned_revision_is_gone(self):
+        self.write("a.lfg", "A1")
+        self.write("a.lfg", "A2")
+        with self.assertRaises(gs.SnapshotGone):
+            gs.pin_snapshot("grammars", revision=1, client=self.client)
+        with self.assertRaises(gs.SnapshotGone):
+            gs.read_files("grammars", ["a.lfg"], revision=1, client=self.client)
+        self.assertEqual(len(self.blobs()), 1, "A1's blob went when A2 replaced it")
+
+    def test_the_history_keeps_the_most_recently_used(self):
+        old_limit = gs.SNAPSHOT_LIMIT
+        gs.SNAPSHOT_LIMIT = 2
+        try:
+            self.write("a.lfg", "v1")
+            gs.pin_snapshot("grammars", client=self.client)           # r1
+            self.write("a.lfg", "v2")
+            gs.pin_snapshot("grammars", client=self.client)           # r2
+            gs.pin_snapshot("grammars", revision=1, client=self.client)  # r1 used again
+            self.write("a.lfg", "v3")
+            gs.pin_snapshot("grammars", client=self.client)           # r3 pushes r2 out
+            kept = [i["revision"] for i in gs.list_snapshots("grammars", client=self.client)["snapshots"]]
+            self.assertEqual(kept, [3, 1])
+            with self.assertRaises(gs.SnapshotGone):
+                gs.read_files("grammars", ["a.lfg"], revision=2, client=self.client)
+            self.assertEqual(gs.read_files("grammars", ["a.lfg"], revision=1, client=self.client)["a.lfg"],
+                             {"text": "v1"})
+            self.assertEqual(len(self.blobs()), 2, "v2's blob went with r2; v1 and v3 stay")
+        finally:
+            gs.SNAPSHOT_LIMIT = old_limit
+
+    def test_a_blob_shared_by_two_paths_stays_while_one_names_it(self):
+        self.write("a.lfg", "same")
+        self.write("b.lfg", "same")
+        self.write("a.lfg", "different")
+        self.assertEqual(gs.read_files("grammars", ["b.lfg"], client=self.client)["b.lfg"], {"text": "same"})
 
 
 class GrammarPathsTest(unittest.TestCase):

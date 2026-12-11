@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from Redis import grammar_store
 from Redis.grammar_paths import InvalidGrammarPath
-from Redis.grammar_store import GrammarStoreConflict, InvalidStoreName
+from Redis.grammar_store import GrammarStoreConflict, InvalidStoreName, SnapshotGone
 from Redis.http_compression import add_compression
 from Redis.redis_store import (
     UnsupportedSchemaVersion,
@@ -353,6 +353,9 @@ def delete_gswb_batch_session(session_key: str):
 def _grammar_store_call(call):
     try:
         return call()
+    except SnapshotGone as exc:
+        # 410: the revision existed but has left the history; the caller decides what next.
+        raise HTTPException(status_code=410, detail=str(exc))
     except GrammarStoreConflict as exc:
         raise HTTPException(status_code=409, detail={
             "message": str(exc), "path": exc.path, "currentSha256": exc.current_sha256,
@@ -380,7 +383,20 @@ def post_grammar_store_read(store: str, payload: dict):
     paths = payload.get("paths")
     if not isinstance(paths, list):
         raise HTTPException(status_code=422, detail="body needs a 'paths' list")
-    return _grammar_store_call(lambda: {"files": grammar_store.read_files(store, paths)})
+    revision = payload.get("revision")
+    return _grammar_store_call(lambda: {"files": grammar_store.read_files(store, paths, revision=revision)})
+
+
+@app.post("/grammar_store/{store}/snapshot")
+def post_grammar_store_snapshot(store: str, payload: Optional[dict] = None):
+    """Pins a revision in the history: the current one, or `revision` if still there (410 if not)."""
+    revision = (payload or {}).get("revision")
+    return _grammar_store_call(lambda: grammar_store.pin_snapshot(store, revision=revision))
+
+
+@app.get("/grammar_store/{store}/snapshots")
+def get_grammar_store_snapshots(store: str):
+    return _grammar_store_call(lambda: grammar_store.list_snapshots(store))
 
 
 @app.put("/grammar_store/{store}/file")
