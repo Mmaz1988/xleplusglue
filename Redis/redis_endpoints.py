@@ -421,6 +421,24 @@ def post_grammar_store_delete(store: str, payload: dict):
     ))
 
 
+@app.post("/grammar_store/{store}/upload")
+def post_grammar_store_upload(store: str, payload: dict):
+    """Syncs a store folder to an uploaded local folder (grammar_store.upload_folder);
+    `dryRun` (default true) only plans."""
+    files = payload.get("files")
+    if not isinstance(files, dict):
+        raise HTTPException(status_code=422, detail="body needs a 'files' object")
+    return _grammar_store_call(lambda: grammar_store.upload_folder(
+        store,
+        payload.get("folder"),
+        files,
+        base=payload.get("base"),
+        overwrite=payload.get("overwrite") or [],
+        dry_run=payload.get("dryRun", True) is not False,
+        updated_by=payload.get("updatedBy") or "upload",
+    ))
+
+
 @app.post("/grammar_store/{store}/rename")
 def post_grammar_store_rename(store: str, payload: dict):
     return _grammar_store_call(lambda: grammar_store.rename_file(

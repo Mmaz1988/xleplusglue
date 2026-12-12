@@ -206,6 +206,106 @@ class GrammarStoreHistoryTest(unittest.TestCase):
         self.assertEqual(gs.read_files("grammars", ["b.lfg"], client=self.client)["b.lfg"], {"text": "same", "sha256": sha256_of("same")})
 
 
+def b64(text):
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
+class GrammarStoreUploadTest(unittest.TestCase):
+    """A folder upload syncs the store folder to it, three-way against the last upload."""
+
+    def setUp(self):
+        self.client = FakeRedis()
+
+    def write(self, path, text, base=None):
+        return gs.write_file("grammars", path, text=text, base_sha256=base, updated_by="test",
+                             client=self.client)
+
+    def upload(self, files, base=None, overwrite=(), dry_run=False, folder="dev/g"):
+        return gs.upload_folder("grammars", folder, {k: b64(v) for k, v in files.items()},
+                                base=base, overwrite=overwrite, dry_run=dry_run,
+                                client=self.client)
+
+    def actions(self, result):
+        return {a["path"]: a["action"] for a in result["actions"]}
+
+    def text(self, path):
+        content = gs.read_files("grammars", [path], client=self.client)[path]
+        return None if content is None else content["text"]
+
+    def test_first_upload_creates_and_skips_generated_files(self):
+        result = self.upload({"main.lfg.glue": "M", "main.lfg": "generated", "lex.lfg": "L",
+                              ".DS_Store": "x", "main.lfg.fileindexdir/i": "x", "a.lfg~": "x"})
+        self.assertEqual(self.actions(result), {"dev/g/main.lfg.glue": "create",
+                                                "dev/g/lex.lfg": "create"})
+        self.assertEqual(result["ignored"], [".DS_Store", "a.lfg~", "main.lfg",
+                                             "main.lfg.fileindexdir/i"])
+        self.assertTrue(result["applied"])
+        self.assertEqual(result["revision"], 1)  # one revision for the whole upload
+        self.assertEqual(self.text("dev/g/lex.lfg"), "L")
+        self.assertEqual(result["base"], {"dev/g/main.lfg.glue": sha256_of("M"),
+                                          "dev/g/lex.lfg": sha256_of("L")})
+
+    def test_a_dry_run_writes_nothing(self):
+        result = self.upload({"a.lfg": "A"}, dry_run=True)
+        self.assertEqual(self.actions(result), {"dev/g/a.lfg": "create"})
+        self.assertFalse(result["applied"])
+        self.assertIsNone(self.text("dev/g/a.lfg"))
+        self.assertEqual(gs.load_manifest("grammars", client=self.client)["revision"], 0)
+
+    def test_local_changes_and_deletions_since_the_last_upload_are_applied(self):
+        base = self.upload({"a.lfg": "A", "b.lfg": "B", "c.lfg": "C"})["base"]
+        result = self.upload({"a.lfg": "A2", "c.lfg": "C", "d.lfg": "D"}, base=base)
+        self.assertEqual(self.actions(result), {"dev/g/a.lfg": "update", "dev/g/b.lfg": "delete",
+                                                "dev/g/c.lfg": "unchanged", "dev/g/d.lfg": "create"})
+        self.assertEqual(self.text("dev/g/a.lfg"), "A2")
+        self.assertIsNone(self.text("dev/g/b.lfg"))
+        self.assertNotIn("dev/g/b.lfg", result["base"])
+        manifest = gs.load_manifest("grammars", client=self.client)
+        self.assertTrue(manifest["files"]["dev/g/b.lfg"]["deleted"])
+
+    def test_store_edits_since_the_last_upload_are_conflicts_and_kept(self):
+        base = self.upload({"a.lfg": "A", "b.lfg": "B", "c.lfg": "C"})["base"]
+        self.write("dev/g/a.lfg", "A-store", base=sha256_of("A"))      # edited in the explorer
+        self.write("dev/g/e.lfg", "E-store")                          # added in the explorer
+        gs.delete_file("grammars", "dev/g/c.lfg", base_sha256=sha256_of("C"), client=self.client)
+        result = self.upload({"a.lfg": "A-local", "b.lfg": "B", "c.lfg": "C"}, base=base)
+        self.assertEqual(self.actions(result), {"dev/g/a.lfg": "conflict", "dev/g/b.lfg": "unchanged",
+                                                "dev/g/c.lfg": "conflict", "dev/g/e.lfg": "conflict"})
+        self.assertFalse(result["applied"])
+        self.assertEqual(self.text("dev/g/a.lfg"), "A-store")
+        self.assertEqual(self.text("dev/g/e.lfg"), "E-store")
+        # A conflict left alone keeps its old base, so the next upload still sees it.
+        self.assertEqual(result["base"]["dev/g/a.lfg"], sha256_of("A"))
+
+    def test_without_a_base_differing_files_conflict_until_overwritten(self):
+        self.write("dev/g/a.lfg", "A-store")
+        self.write("dev/g/x.lfg", "X")
+        self.write("dev/other.lfg", "O")  # outside the folder: never touched
+        result = self.upload({"a.lfg": "A-local", "n.lfg": "N"})
+        self.assertEqual(self.actions(result), {"dev/g/a.lfg": "conflict", "dev/g/n.lfg": "create",
+                                                "dev/g/x.lfg": "conflict"})
+        self.assertEqual(self.text("dev/g/a.lfg"), "A-store")
+        result = self.upload({"a.lfg": "A-local", "n.lfg": "N"}, base=result["base"],
+                             overwrite=["dev/g/a.lfg", "dev/g/x.lfg"])
+        self.assertEqual(self.actions(result), {"dev/g/a.lfg": "update", "dev/g/n.lfg": "unchanged",
+                                                "dev/g/x.lfg": "delete"})
+        self.assertEqual(self.text("dev/g/a.lfg"), "A-local")
+        self.assertIsNone(self.text("dev/g/x.lfg"))
+        self.assertEqual(self.text("dev/other.lfg"), "O")
+
+    def test_binary_files_stay_binary(self):
+        data = bytes([0, 1, 2, 255])
+        gs.upload_folder("grammars", "dev/g", {"tok.fst": base64.b64encode(data).decode()},
+                         dry_run=False, client=self.client)
+        entry = gs.load_manifest("grammars", client=self.client)["files"]["dev/g/tok.fst"]
+        self.assertEqual(entry["kind"], "binary")
+
+    def test_the_folder_must_be_a_store_folder(self):
+        for folder in ("", "/abs", "../up"):
+            with self.assertRaises(InvalidGrammarPath):
+                gs.upload_folder("grammars", folder, {}, client=self.client)
+
+
 class GrammarPathsTest(unittest.TestCase):
     def test_normalize(self):
         self.assertEqual(normalize("dev//x/./a.lfg"), "dev/x/a.lfg")

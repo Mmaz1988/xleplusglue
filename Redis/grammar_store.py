@@ -31,7 +31,7 @@ import os
 import threading
 from datetime import datetime, timezone
 
-from Redis.grammar_paths import InvalidGrammarPath, is_text, normalize, sha256_of
+from Redis.grammar_paths import InvalidGrammarPath, is_text, normalize, select, sha256_of
 
 INDEX_KEY = "grammar_store_index"
 DEFAULT_STORE = "grammars"
@@ -272,6 +272,135 @@ def rename_file(store, source, target, *, base_sha256, updated_by="unknown", cli
         manifest["revision"] = revision
         client.set(_manifest_key(store), json.dumps(manifest))
     return {"source": source, "target": target, "sha256": moved["sha256"], "revision": revision}
+
+
+# --- Folder upload -------------------------------------------------------------------------
+
+def upload_folder(store, folder, files, *, base=None, overwrite=(), dry_run=True,
+                  updated_by="upload", client=None):
+    """Makes the store folder `folder` match an uploaded local folder, as one revision.
+
+    `files` maps paths relative to the uploaded folder to base64 content; which of them
+    are stored follows the sync tool's rules (`select`: no generated or editor files, no
+    `X.lfg` beside its `X.lfg.glue`). `base` is {path: sha256} of the folder as the
+    uploader last uploaded or saw it (None: never). Per store path, three-way like
+    `tools/grammar_sync.py`:
+
+        same content in both                          -> unchanged
+        only the upload differs from the base         -> create / update / delete
+        the store changed since the base, or no base  -> conflict, left alone unless the
+          to tell which side changed                     path is in `overwrite`
+
+    A store file missing from the upload is deleted only when the store still holds what
+    the base says. Returns {folder, revision, applied, ignored, actions, base}: `actions`
+    one {path, action, reason?} per path (sorted), `base` the folder's shas the uploader
+    holds afterwards (a conflict left alone keeps its old base entry). With `dry_run`
+    nothing is written.
+    """
+    client = client or _redis_client()
+    _check_store(store)
+    folder = normalize(folder)
+    base = {} if base is None else dict(base)
+    know_base = bool(base)
+    overwrite = set(overwrite or ())
+    uploaded = {}
+    ignored = []
+    for rel, encoded in (files or {}).items():
+        try:
+            path = normalize(f"{folder}/{rel}")
+        except InvalidGrammarPath:
+            ignored.append(rel)
+            continue
+        uploaded[path] = encoded
+    kept = set(select(uploaded))
+    ignored.extend(sorted(p[len(folder) + 1:] for p in uploaded if p not in kept))
+    local = {}
+    for path in kept:
+        data, stored = _content(None, uploaded[path])
+        local[path] = (sha256_of(data), data, stored)
+
+    prefix = folder + "/"
+    with _WRITE_LOCK:
+        manifest = _load_manifest(client, store)
+        remote = {p: e["sha256"] for p, e in manifest["files"].items()
+                  if p.startswith(prefix) and _live(e)}
+        actions = []
+        changes = []  # (path, sha or None to delete, data, stored)
+        new_base = {p: s for p, s in base.items() if p.startswith(prefix)}
+        for path in sorted(set(local) | set(remote)):
+            mine = local[path][0] if path in local else None
+            theirs = remote.get(path)
+            was = base.get(path)
+            if mine == theirs:
+                actions.append({"path": path, "action": "unchanged"})
+                new_base[path] = theirs
+                continue
+            if mine is None:
+                action = "delete"
+            elif theirs is None:
+                action = "create"
+            else:
+                action = "update"
+            if theirs != was and not (theirs is None and not know_base):
+                if theirs is None:
+                    reason = "deleted in the store since the last upload"
+                elif not know_base:
+                    reason = ("in the store with other content, and no earlier upload says "
+                              "which side changed" if mine is not None else
+                              "in the store but not in the upload, and no earlier upload says "
+                              "whether it was deleted locally")
+                elif was is None:
+                    reason = "added in the store since the last upload"
+                else:
+                    reason = "changed in the store since the last upload"
+                if path not in overwrite:
+                    actions.append({"path": path, "action": "conflict", "wouldBe": action,
+                                    "reason": reason})
+                    continue
+                actions.append({"path": path, "action": action, "overwrites": True,
+                                "reason": reason})
+            else:
+                actions.append({"path": path, "action": action})
+            changes.append((path, mine, local[path] if mine else None))
+            if mine is None:
+                new_base.pop(path, None)
+            else:
+                new_base[path] = mine
+
+        revision = manifest["revision"]
+        if changes and not dry_run:
+            revision += 1
+            released = []
+            for path, sha, item in changes:
+                entry = manifest["files"].get(path)
+                if _live(entry):
+                    released.append(entry["sha256"])
+                if sha is None:
+                    _tombstone(manifest, path, revision, updated_by)
+                    continue
+                _, data, stored = item
+                client.set(_blob_key(store, sha), json.dumps(stored))
+                manifest["files"][path] = {
+                    "sha256": sha,
+                    "kind": "text" if "text" in stored else "binary",
+                    "size": len(data),
+                    "revision": revision,
+                    "updatedAt": _now_iso(),
+                    "updatedBy": updated_by,
+                }
+            manifest["revision"] = revision
+            client.set(_manifest_key(store), json.dumps(manifest))
+            _register_store(client, store)
+            _release(client, store, manifest, released)
+    return {
+        "store": store,
+        "folder": folder,
+        "revision": revision,
+        "applied": bool(changes) and not dry_run,
+        "ignored": sorted(ignored),
+        "actions": actions,
+        "base": new_base if not dry_run else base,
+    }
 
 
 # --- History -------------------------------------------------------------------------------

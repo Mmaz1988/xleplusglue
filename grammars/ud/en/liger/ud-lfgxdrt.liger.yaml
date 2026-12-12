@@ -15,4 +15,5 @@ pragmatics:
   - pragmatics/ud_pronouns.liger
 
 lexica:
-  - ../../../dev/lfgxdrt_inference_grammar/liger/dicts/ling_dict_eng.txt
+  # A copy of the lfgxdrt grammar's lexicon, so this config is self-contained (grammar store).
+  - dicts/ling_dict_eng.txt
