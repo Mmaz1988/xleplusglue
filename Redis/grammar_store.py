@@ -470,6 +470,25 @@ def pin_snapshot(store, revision=None, client=None):
             "files": snapshot["files"]}
 
 
+def load_revision(store, revision, client=None):
+    """A revision's files as pin_snapshot returns them, without pinning or re-pinning it:
+    for readers that only look (LiGER's /xle_lexical_edges). SnapshotGone as there."""
+    client = client or _redis_client()
+    _check_store(store)
+    revision = int(revision)
+    manifest = _load_manifest(client, store)
+    current = manifest["revision"]
+    if revision == current:
+        files = {p: e for p, e in manifest["files"].items() if _live(e)}
+    else:
+        snapshot = _load_json(client, _snapshot_key(store, revision))
+        if snapshot is None:
+            raise SnapshotGone(f"revision {revision} of '{store}' is not in the "
+                               f"store's history (the store is at {current})")
+        files = snapshot["files"]
+    return {"store": store, "revision": revision, "currentRevision": current, "files": files}
+
+
 def list_snapshots(store, client=None):
     client = client or _redis_client()
     _check_store(store)

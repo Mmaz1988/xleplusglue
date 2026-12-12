@@ -178,6 +178,20 @@ class GrammarStoreHistoryTest(unittest.TestCase):
             gs.read_files("grammars", ["a.lfg"], revision=1, client=self.client)
         self.assertEqual(len(self.blobs()), 1, "A1's blob went when A2 replaced it")
 
+    def test_looking_at_a_revision_pins_nothing(self):
+        gs.write_file("grammars", "a.lfg", text="v1\n", client=self.client)
+        self.assertEqual(gs.load_revision("grammars", 1, client=self.client)["currentRevision"], 1)
+        self.assertEqual(gs.list_snapshots("grammars", client=self.client)["snapshots"], [])
+        gs.pin_snapshot("grammars", client=self.client)
+        before = gs.list_snapshots("grammars", client=self.client)
+        gs.write_file("grammars", "a.lfg", text="v2\n", base_sha256=sha256_of(b"v1\n"), client=self.client)
+        old = gs.load_revision("grammars", 1, client=self.client)
+        self.assertEqual((old["revision"], old["currentRevision"]), (1, 2))
+        self.assertEqual(old["files"]["a.lfg"]["sha256"], sha256_of(b"v1\n"))
+        self.assertEqual(gs.list_snapshots("grammars", client=self.client), before)
+        with self.assertRaises(gs.SnapshotGone):
+            gs.load_revision("grammars", 7, client=self.client)
+
     def test_the_history_keeps_the_most_recently_used(self):
         old_limit = gs.SNAPSHOT_LIMIT
         gs.SNAPSHOT_LIMIT = 2

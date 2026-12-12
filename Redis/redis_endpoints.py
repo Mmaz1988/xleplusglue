@@ -374,7 +374,10 @@ def get_grammar_stores():
 
 
 @app.get("/grammar_store/{store}/manifest")
-def get_grammar_store_manifest(store: str, since: Optional[int] = None):
+def get_grammar_store_manifest(store: str, since: Optional[int] = None, revision: Optional[int] = None):
+    """With `revision`, that revision's files, read without pinning it (410 if not in the history)."""
+    if revision is not None:
+        return _grammar_store_call(lambda: grammar_store.load_revision(store, revision))
     return _grammar_store_call(lambda: grammar_store.load_manifest(store, since=since))
 
 
