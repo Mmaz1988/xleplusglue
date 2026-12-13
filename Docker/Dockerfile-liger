@@ -16,7 +16,10 @@ RUN apt-get update && \
 
 # set jemalloc as default malloc in env variable
 ENV LD_PRELOAD=libjemalloc.so.2
-ENV JAVA_TOOL_OPTIONS=-Xmx1g
+# VFORK: start XLE (xlebash.sh) without Java's jspawnhelper, which fails under Rosetta on Apple
+# Silicon ("Failed to exec spawn helper"); the image is amd64 because XLE's Linux build is.
+# Harmless on x86 hosts and under QEMU. Newer Java versions deprecate VFORK: use FORK there.
+ENV JAVA_TOOL_OPTIONS="-Xmx1g -Djdk.lang.Process.launchMechanism=VFORK"
 
 COPY BB-DRT/boxer /liger_resources/boxer
 COPY BB-DRT/lambdaDRT.pl /liger_resources/lambdaDRT.pl
