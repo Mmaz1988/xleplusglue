@@ -36,7 +36,6 @@ NP --> "either a full NP or a PRON"
          "@(OT-MARK PPattach) prefer PPs attached to NPs"
 
        | PRON "eg. I appeared"
-
        | {NUMBER: ^=! |D: ^=!} ";" "One of the men appeared"
 
          PP: (^OBL-PART)=!
@@ -45,6 +44,10 @@ NP --> "either a full NP or a PRON"
          (! OBJ NUM) =c pl
          "rule out a comparative CP"
        }.
+
+"Question constituent: Who, which dog, etc."
+NP[int] --> PRONint.
+
 
 CPnom --> { CPrel: ! $ (^ ADJUNCT) |
             "|

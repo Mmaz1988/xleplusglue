@@ -1,10 +1,11 @@
  SENTENCE ENGLISH RULES (1.0)
 
 ROOT --> "can have other things here as well, imperatives, etc."
-         {{ S: (^ ROOT) = +;
+         {{ S: (^ ROOT) = +
            | Scond }
            (PERIOD: @(OT-MARK Punct)) "prefer for generation"
          | Simp
+         | Sint
          }.
 
 Simp --> e: (^ SUBJ PRED) = 'pro'
@@ -19,10 +20,27 @@ Scond --> CONJPsub: ! $ (^ ADJUNCT);
           (!ADV-TYPE) =c cond)
           S: (^ ROOT) = +.
 
+
+"Simple question NP (NP) VP"
+Sint --> NP[int]: (^ PRON-INT) = !
+             (^ @GF) = !
+             (! PRON-TYPE) =c int;
+         {
+         AUX[fin]
+         (NP: (^ SUBJ) = !)
+          VP[base]:
+               (^ ROOT) = +
+               (^ CLAUSE-TYPE) = int |
+         VP[fin]: (^ ROOT) = +
+                  (^ CLAUSE-TYPE) = int
+         }
+         (INT-MARK).
+
 S --> (ADVP: ! $ (^ ADJUNCT))
       NP: (^ SUBJ)=!
       (! CASE)=nom;
-      VP[fin]: (^ TNS-ASP TENSE). "require that sentences have tense"
+      VP[fin]: (^ TNS-ASP TENSE)
+               (^ CLAUSE-TYPE) = statement. "require that sentences have tense"
 	              "(^ FIN) = +"
 
 	     "(s::^ TEMP-REF EVAL) = %eval. Tense needs to be evaluated against sth."
@@ -30,5 +48,6 @@ S --> (ADVP: ! $ (^ ADJUNCT))
 CP --> C
        S.
 
+GF = {SUBJ | OBJ | OBJ2 | OBL | OBL-TO | OBL-AG | COMP}.
 
 ----

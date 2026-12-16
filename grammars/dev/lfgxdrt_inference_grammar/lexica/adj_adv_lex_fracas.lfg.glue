@@ -18,7 +18,6 @@ interesting    A * @(DEFAULT-ADJ-SEM %stem)
 Irish       A * @(PRED irish); ETC.
 
 Italian     A * @(PRED italian); ETC.
-"degree"
 
 Leading A * @(DEFAULT-ADJ-SEM %stem).
 

@@ -482,6 +482,21 @@ who PRON *      (^PRON-TYPE) = rel
                 (s::%rel SIT) = %sit
                  s::^ = %arg
                  :$ (\P.(\Q.(\x.(P@x + Q@x)))) :
+                      ((%sem_e -o %sem_t) -o ((%arg_e -o %sit_t) -o (%sem_e -o %sem_t))) || noscope,
+                     , ETC.
+
+Who PRONint *      (^PRON-TYPE) = int
+                (^PRON-FORM) = who
+                (^PRED) = 'PRO'
+                 @PRON-SEM.
+
+who PRONint *      (^PRON-TYPE) = int
+                (^PRON-FORM) = who
+                (^PRED) = 'PRO'
+                (s::^ TYPE) = entity
+                (s::%rel SIT) = %sit
+                 s::^ = %arg
+                 :$ (\P.(\Q.(\x.(P@x + Q@x)))) :
                       ((%sem_e -o %sem_t) -o ((%arg_e -o %sit_t) -o (%sem_e -o %sem_t))) || noscope.
 
 You	PRON * {@(PRON-NEUTRAL you 2 sg indexical)
