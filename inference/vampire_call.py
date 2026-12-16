@@ -625,62 +625,6 @@ def discourse_checks(data):
     return DiscourseVerdict(consistent, holds, False, consistency_evidence, informativity_evidence)
 
 
-# Rows of the glyph: (check, superscript, the check's question, what success says).
-GLYPH_ROWS = [
-    ("cons_pos_check", "+", "T ∧ h satisfiable?", "▲ yes, a model: consistent"),
-    ("cons_neg_check", "-", "T → ¬h valid?", "▲ yes, a refutation: inconsistent"),
-    ("info_pos_check", "+", "¬(T → h) satisfiable?", "▲ yes, a model: informative"),
-    ("info_neg_check", "-", "T → h valid?", "▲ yes, a refutation: uninformative"),
-]
-# Every row draws its own test's outcome: green ▲ the test succeeded, red ▼ it failed,
-# yellow undecided. A positive check succeeds with a model, a negative one with a refutation,
-# so GLYPH_SYMBOLS (written for the positive rows: a model is ▲) is flipped on the negative
-# rows. Both checks of a property search the same clause set, so where both are decided
-# their rows show opposite symbols.
-GLYPH_SYMBOLS = {
-    "Satisfiable": ("▲", "green", 16),
-    "CounterSatisfiable": ("▲", "green", 16),
-    "Theorem": ("▼", "red", 16),
-    "ContradictoryAxioms": ("▼", "red", 16),
-    "Refutation": ("▼", "red", 16),
-    "Refutation not found": ("●", "yellow", 18),
-    "Unknown": ("●", "yellow", 18),
-    "Unsatisfiable": ("▼", "red", 16),
-    "True": ("▲", "green", 16),
-    "False": ("▼", "red", 16),
-    "InputError": ("✖", "red", 16),
-    "Input error": ("✖", "red", 16),
-    "Timeout": ("■", "yellow", 16),
-    "Time limit": ("■", "yellow", 16),
-}
-GLYPH_COLUMNS = ["Termination Reason", "SZS Status", "Finite Model Found"]
-GLYPH_SUCCESS = ("\u25b2", "green", 16)
-GLYPH_FAILURE = ("\u25bc", "red", 16)
-
-
-def glyph_symbol(value, negative):
-    """(symbol, colour, size) of one cell; on a negative check's row a model is the test's
-    failure and a refutation its success."""
-    symbol = GLYPH_SYMBOLS.get(value, ("?", "black", 16))
-    if negative and symbol[:2] == GLYPH_SUCCESS[:2]:
-        return GLYPH_FAILURE
-    if negative and symbol[:2] == GLYPH_FAILURE[:2]:
-        return GLYPH_SUCCESS
-    return symbol
-
-
-# Which glyph generate_svg_glyph draws: "grid" (one cell per check, 2 x 2) or "columns" (one
-# row per check, three cells: termination reason, SZS status, finite model found).
-GLYPH_STYLE = os.getenv("VAMPIRE_GLYPH_STYLE", "grid").strip().lower()
-
-
-def generate_svg_glyph(data, verdict=None, style=None):
-    """One reading's four checks as an inline SVG, in GLYPH_STYLE (or `style`)."""
-    if (style or GLYPH_STYLE) == "columns":
-        return generate_columns_glyph(data, verdict)
-    return generate_grid_glyph(data, verdict)
-
-
 # Grid cells: (property, check, sign, question, what success says).
 GRID_CELLS = [
     ("C", "cons_pos_check", "+", "T \u2227 h satisfiable?", "yes, a model: consistent"),
@@ -744,9 +688,9 @@ def _mode_of(result):
     return "casc" if "casc" in command else "fmb" if "fmb" in command else ""
 
 
-def generate_grid_glyph(data, verdict=None):
+def generate_svg_glyph(data, verdict=None):
     """
-    The four checks as a 2 x 2 board in a 3 x 3 grid: a row per property (C consistency, I
+    One reading's four checks as an inline SVG: a 2 x 2 board in a 3 x 3 grid: a row per property (C consistency, I
     informativity), the positive check (+) left, the negative one (-) right, with the labels
     in the first row and column. Each cell draws its own test's outcome (grid_cell), so where
     both checks of a property are decided the row reads one success and one failure. Hovering
@@ -807,66 +751,4 @@ def generate_grid_glyph(data, verdict=None):
                 if outcome.startswith("error") else "")
         svg += f'<g><title>{escape(tooltip)}</title>{tint}{grid_shape(symbol, color, filled, x, y)}</g>'
     svg += "</g></svg>"
-    return svg
-
-
-def generate_columns_glyph(data, verdict=None):
-    """
-    A compact inline SVG of one reading's four checks: a Consistency block (C) above an
-    Informativity block (I), each with its positive (+) and then its negative (-) check.
-    Columns: termination reason, SZS status | finite model found, each drawn as the row's test
-    outcome (green ▲ succeeded, red ▼ failed, yellow undecided). A check that was not run
-    (informativity of an inconsistent reading) keeps its row, drawn as grey dashes. Hovering
-    a row names its formula; the glyph's own title names the verdict's evidence.
-    """
-    by_name = results_by_check(data)
-
-    padding = 5
-    symbol_size = 16
-    row_spacing, col_spacing = 18, 18
-    superscript_size = 10
-    superscript_x_offset = 18
-
-    num_rows = len(GLYPH_ROWS)
-    width = col_spacing * len(GLYPH_COLUMNS) + 34 + padding * 2
-    height = row_spacing * num_rows + padding * 2
-
-    svg = f'<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">'
-    if verdict is not None:
-        svg += (f'<title>consistency: {escape(verdict.consistency_evidence)}; '
-                f'informativity: {escape(verdict.informativity_evidence)}</title>')
-
-    for i, (name, superscript, question, success) in enumerate(GLYPH_ROWS):
-        check = by_name.get(name)
-        y = i * row_spacing + (row_spacing // 2) + padding
-        tooltip = f"{superscript} {question} {success}" if check else \
-            f"{superscript} {question} not checked: inconsistent reading"
-        svg += f'<g><title>{escape(tooltip)}</title>'
-        for j, column in enumerate(GLYPH_COLUMNS):
-            x = j * col_spacing + (col_spacing // 2) + 15 + padding
-            if check is None:
-                svg += (f'<text x="{x}" y="{y}" font-size="{symbol_size}" fill="#9e9e9e" '
-                        f'text-anchor="middle" dominant-baseline="middle">–</text>')
-                continue
-            symbol, color, size = glyph_symbol(check.get(column), superscript == "-")
-            svg += (f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" stroke="black" '
-                    f'stroke-width="1.5" text-anchor="middle" dominant-baseline="middle">{symbol}</text>')
-        svg += (f'<text x="{width - superscript_x_offset - padding}" y="{y - 3}" '
-                f'font-size="{superscript_size}" fill="black" text-anchor="middle">{superscript}</text>')
-        svg += '</g>'
-
-    # Dividing line between the Consistency and the Informativity block
-    divider_y = row_spacing * 2 + padding - 2
-    svg += f'<line x1="{padding}" y1="{divider_y}" x2="{width - padding - 10}" y2="{divider_y}" stroke="black" stroke-width="1"/>'
-
-    # Vertical dashed divider after the first two columns
-    vertical_divider_x = padding + col_spacing * 2 + 15
-    svg += (f'<line x1="{vertical_divider_x}" y1="{padding}" '
-            f'x2="{vertical_divider_x}" y2="{height - padding}" '
-            f'stroke="black" stroke-width="1" stroke-dasharray="4,2"/>')
-
-    svg += f'<text x="{padding + 5}" y="{divider_y - 3}" font-size="{symbol_size}" fill="black" font-weight="bold" text-anchor="middle">C</text>'
-    svg += f'<text x="{padding + 5}" y="{divider_y + 14}" font-size="{symbol_size}" fill="black" font-weight="bold" text-anchor="middle">I</text>'
-
-    svg += "</svg>"
     return svg

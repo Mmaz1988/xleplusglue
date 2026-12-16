@@ -171,64 +171,9 @@ class VerdictTest(unittest.TestCase):
 
 
 class GlyphTest(unittest.TestCase):
-    def rows(self, svg):
-        return re.findall(r"<g><title>(.*?)</title>(.*?)</g>", svg)
-
-    def test_rows_are_c_plus_c_minus_i_plus_i_minus(self):
-        data = results(info_neg=THEOREM, info_pos=UNSAT, cons_neg=COUNTER_MODEL, cons_pos=MODEL)
-        svg = generate_svg_glyph(data, discourse_checks(data), style="columns")
-        rows = self.rows(svg)
-        self.assertEqual([title.split(" ")[0] for title, _ in rows], ["+", "-", "+", "-"])
-        self.assertIn("T ∧ h satisfiable?", rows[0][0])
-        self.assertIn("T → h valid?", rows[3][0])
-        self.assertIn("<title>consistency: model; informativity: refuted</title>", svg)
-        self.assertNotIn("?</text>", svg)
-
-    def outcomes(self, **statuses):
-        """Per glyph row: '+' if its decided cells all say the test succeeded, '-' if they all
-        say it failed, '–' for a check that was not run."""
-        data = results(**statuses)
-        marks = []
-        for _, cells in self.rows(generate_svg_glyph(data, discourse_checks(data), style="columns")):
-            symbols = set(re.findall(r">([▲▼●■–])</text>", cells))
-            decided = symbols & {"▲", "▼"}
-            marks.append("–" if symbols == {"–"} else "+" if decided == {"▲"} else "-" if decided == {"▼"} else "?")
-        return "".join(marks)
-
-    def test_each_row_draws_its_own_tests_outcome(self):
-        # Rows C+ C- I+ I-. Both checks of a property are decided, so their rows are opposite.
-        self.assertEqual(self.outcomes(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=MODEL, info_neg=COUNTER_MODEL),
-                         "+-+-", "neutral")
-        self.assertEqual(self.outcomes(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=UNSAT, info_neg=THEOREM),
-                         "+--+", "entailment")
-        self.assertEqual(self.outcomes(cons_pos=UNSAT, cons_neg=THEOREM), "-+––", "contradiction")
-        data = results(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=UNSAT, info_neg=THEOREM)
-        rows = self.rows(generate_svg_glyph(data, style="columns"))
-        self.assertIn('fill="green"', rows[3][1])   # T => h proved: the negative test succeeded
-        self.assertNotIn('fill="green"', rows[2][1])
-
-    def test_an_inconsistent_readings_informativity_rows_are_grey_dashes(self):
-        data = results(cons_pos=UNSAT, cons_neg=THEOREM)
-        rows = self.rows(generate_svg_glyph(data, discourse_checks(data), style="columns"))
-        self.assertEqual(len(rows), 4)
-        for title, cells in rows[2:]:
-            self.assertIn("not checked: inconsistent reading", title)
-            self.assertEqual(cells.count("–</text>"), 3)
-            self.assertNotIn("▲", cells)
-            self.assertNotIn("▼", cells)
-
-    def test_every_status_combination_draws_known_symbols(self):
-        statuses = [MODEL, COUNTER_MODEL, SATURATED, UNSAT, THEOREM, TIMEOUT, CONTRADICTORY]
-        for status in statuses:
-            data = results(cons_pos=status, cons_neg=status, info_pos=status, info_neg=status)
-            for style in ("grid", "columns"):
-                self.assertNotIn("?</text>", generate_svg_glyph(data, discourse_checks(data), style=style), status)
-
-
-class GridGlyphTest(unittest.TestCase):
     def cells(self, **statuses):
         data = results(**statuses)
-        svg = generate_svg_glyph(data, discourse_checks(data), style="grid")
+        svg = generate_svg_glyph(data, discourse_checks(data))
         return re.findall(r'<g><title>([^<]*)</title>(?:<rect [^>]*/>)?<\w+ data-symbol="(.)"', svg)
 
     def symbols(self, **statuses):
@@ -244,6 +189,11 @@ class GridGlyphTest(unittest.TestCase):
         titles = [title.split(" ")[0] for title, _ in self.cells(cons_pos=MODEL, cons_neg=COUNTER_MODEL,
                                                                  info_pos=MODEL, info_neg=COUNTER_MODEL)]
         self.assertEqual(titles, ["C+", "C-", "I+", "I-"])
+
+    def test_every_status_draws_four_known_symbols(self):
+        for status in (MODEL, COUNTER_MODEL, SATURATED, UNSAT, THEOREM, TIMEOUT, CONTRADICTORY):
+            symbols = self.symbols(cons_pos=status, cons_neg=status, info_pos=status, info_neg=status)
+            self.assertRegex(symbols, "^[▲△▼■●–]{4}$", status)
 
     def test_hollow_is_only_a_positive_check_satisfiable_without_a_finite_model(self):
         # Every decisive answer is filled; hollow is the one weak answer: a positive check
@@ -261,7 +211,7 @@ class GridGlyphTest(unittest.TestCase):
     def test_the_corner_says_whether_model_building_ran(self):
         def corner(**statuses):
             data = results(**statuses)
-            svg = generate_svg_glyph(data, style="grid")
+            svg = generate_svg_glyph(data)
             return re.search(r"<g><title>([^<]*)</title><rect[^>]*/>(.*?)</g>", svg).groups()
         fmb = dict(MODEL, Command=["bin/vampire", "x.p", "-sa", "fmb"])
         casc = dict(MODEL, Command=["bin/vampire", "x.p", "--mode", "casc"])
@@ -275,13 +225,13 @@ class GridGlyphTest(unittest.TestCase):
         self.assertIn("C+", title)
 
     def test_succeeded_is_blue_not_green(self):
-        svg = generate_svg_glyph(results(cons_pos=MODEL, cons_neg=THEOREM), style="grid")
+        svg = generate_svg_glyph(results(cons_pos=MODEL, cons_neg=THEOREM))
         self.assertIn('fill="#1565c0"', svg)
         self.assertNotIn('fill="green"', svg)
 
     def test_filled_and_hollow_triangles_have_the_same_geometry(self):
         def points(**statuses):
-            svg = generate_svg_glyph(results(**statuses), style="grid")
+            svg = generate_svg_glyph(results(**statuses))
             return re.findall(r'<polygon data-symbol="(.)" points="([^"]*)"', svg)
         filled, = [p for symbol, p in points(cons_pos=MODEL) if symbol == "▲"]
         hollow, = [p for symbol, p in points(cons_pos=SATURATED) if symbol == "△"]
@@ -289,14 +239,14 @@ class GridGlyphTest(unittest.TestCase):
 
     def test_an_unreadable_check_is_a_red_tinted_dash_naming_the_error(self):
         data = results(cons_pos=INPUT_ERROR, cons_neg=INPUT_ERROR, info_pos=INPUT_ERROR, info_neg=INPUT_ERROR)
-        svg = generate_svg_glyph(data, discourse_checks(data), style="grid")
+        svg = generate_svg_glyph(data, discourse_checks(data))
         self.assertEqual(svg.count('fill="#fdd8d8"'), 4)
         self.assertEqual(self.symbols(cons_pos=INPUT_ERROR, cons_neg=INPUT_ERROR), "––––")
         self.assertIn("error: parse error in", self.cells(cons_pos=INPUT_ERROR, cons_neg=MODEL)[0][0])
         self.assertIn("consistency: error", svg)
 
     def test_the_grid_is_square(self):
-        svg = generate_svg_glyph(results(cons_pos=MODEL, cons_neg=COUNTER_MODEL), style="grid")
+        svg = generate_svg_glyph(results(cons_pos=MODEL, cons_neg=COUNTER_MODEL))
         width, height = map(int, re.search(r'width="(\d+)" height="(\d+)"', svg).groups())
         self.assertLessEqual(abs(width - height), 3)
 
