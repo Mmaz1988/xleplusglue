@@ -69,42 +69,52 @@ ENGLISH   BASIC   RULES (1.0)
 ----
 
 ENGLISH   BASIC   LEXICON (1.0)
-
-"Complementizer"
-
-  that 	  Comp * (^ COMPFORM) = 'that'.
-
-"Nouns"
-
-  David   N * @(PROPERNOUN David).
-
-  Chris   N * @(PROPERNOUN Chris).
-
-  Tracy   N * @(PROPERNOUN Tracy).
-
-  Kim   N * @(PROPERNOUN Kim).
-
-  man 	  N * @(NOUN0 man).
-
-  woman   N * @(NOUN0 woman).
-
-  book 	  N * @(NOUN0 book).
-
-  person  N * @(NOUN0 person).
-
-  everyone N * @(QUANT everyone every person).
-
 "Adjectives"
 
   interesting Adj * @(ADJ interesting).
+"Complementizer"
+
+  that 	  Comp * (^ COMPFORM) = 'that'.
+  a 	  Det * @(SPEC a).
+
+  every   Det * @(SPEC every).
 
 "Determiners"
 
   the 	  Det * @(SPEC the).
 
-  a 	  Det * @(SPEC a).
+  book 	  N * @(NOUN0 book).
 
-  every   Det * @(SPEC every).
+  Chris   N * @(PROPERNOUN Chris).
+
+"Nouns"
+
+  David   N * @(PROPERNOUN David).
+
+  everyone N * @(QUANT everyone every person).
+
+  Kim   N * @(PROPERNOUN Kim).
+
+  man 	  N * @(NOUN0 man).
+
+  person  N * @(NOUN0 person).
+
+  Tracy   N * @(PROPERNOUN Tracy).
+
+  woman   N * @(NOUN0 woman).
+
+  gave 	  V * @(VERB-SUBJ-OBJ-OBJTH give)
+	      @VPAST.
+
+  saw 	  V * @(VERB-SUBJ-OBJ see)
+	      @VPAST.
+
+  smiled  V * @(VERB-SUBJ smile)
+	      @VPAST.
+
+  thought V * @(VERB-SUBJ-COMP think)
+	      @COMP-TENSE
+	      @VPAST.
   
 
 "Verbs"
@@ -112,28 +122,9 @@ ENGLISH   BASIC   LEXICON (1.0)
   yawned  V * @(VERB-SUBJ yawn)
 	      @VPAST.
 
-  smiled  V * @(VERB-SUBJ smile)
-	      @VPAST.
-
-  saw 	  V * @(VERB-SUBJ-OBJ see)
-	      @VPAST.
-
-  thought V * @(VERB-SUBJ-COMP think)
-	      @COMP-TENSE
-	      @VPAST.
-
-  gave 	  V * @(VERB-SUBJ-OBJ-OBJTH give)
-	      @VPAST.
-
 ----
 
 ENGLISH   BASIC   TEMPLATES (1.0)
-
-"Nouns"
-
-   PROPERNOUN(P) = (^ PRED) = 'P'
-	  @(GLUE-PROPERNOUN P).
-
    NOUN0(P) = (^ PRED) = 'P'
 	  @(GLUE-NOUN0 P).
 
@@ -167,6 +158,10 @@ determiners and the template for common nouns."
    VERB-SUBJ-COMP(P) =
 	  (^ PRED) = 'P<(^ SUBJ)(^ COMP)>'
 	  @(GLUE-VERB-SUBJ-COMP P).
+"Nouns"
+
+   PROPERNOUN(P) = (^ PRED) = 'P'
+	  @(GLUE-PROPERNOUN P).
 
    VERB-SUBJ-OBJ-OBJTH(P) =
 	  (^ PRED) = 'P<(^ SUBJ)(^ OBJ)(^ OBJ-TH)>'
