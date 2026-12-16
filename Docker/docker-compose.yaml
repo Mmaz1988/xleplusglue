@@ -1,33 +1,24 @@
 services:
-  redis:
+  storage:
+    # Sessions, documents, Vampire results and grammar stores, in one SQLite file on the
+    # storage-data volume (Redis/kv_store.py). A named volume, not a host folder: SQLite's
+    # WAL needs shared memory, which Docker Desktop's host mounts do not provide reliably.
     build:
-      dockerfile: Docker/Dockerfile-redis
+      dockerfile: Docker/Dockerfile-storage
       context: ..
     ports:
-      - '6379:6379'
       - '8083:8083'
     volumes:
-      - ../redis-data:/data
+      - storage-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://localhost:8083/', timeout=2)"]
       interval: 5s
       timeout: 3s
       retries: 10
-    # A container with no limit can take the whole Docker VM down with it, and that is
-    # what a wedged daemon looks like: no OOM record, no container exit, just an API that
-    # stops answering. With a limit the kernel kills the container instead and SAYS so
-    # (`docker inspect` reports OOMKilled), which is the difference between evidence and a
-    # guess. Sized well above observed steady state (~490 MB) -- this is a backstop, not a
-    # budget. Redis forks on AOF rewrite, transiently doubling its footprint, so leave room.
-    # 2g was exceeded on 2026-11-03 (OOMKilled): a 243 MB session (a long discourse's
-    # 65k readings) parsed by the API on every patch, while a background save forked.
-    # Sessions are now stored per document, so a patch parses only what it changes.
-    # 4g was exceeded on 2026-11-09 (redis-server OOMKilled): 2.6 GB of data (several
-    # lilt-bank copies) plus the API at ~1.9 GB. The VM has 16 GB since; redis-server's
-    # own maxmemory (redis-init.sh) stays below this so writes fail before a kill.
-    mem_limit: 8g
-    # redis-init.sh exits when redis-server or the API dies; restart instead of staying
-    # half up.
+    # A backstop, not a budget: past it the kernel kills this container and says so
+    # (`docker inspect`: OOMKilled) instead of the whole VM stalling. Idle ~35 MB; the peak
+    # measured is 2.3 GB, for a 609 MB session read in one piece (2026-12-16).
+    mem_limit: 4g
     restart: unless-stopped
 
   liger:
@@ -42,8 +33,8 @@ services:
     environment:
       # Raise to DEBUG for the per-rule detail; logback reads this from the env.
       LIGER_LOG_LEVEL: ${LIGER_LOG_LEVEL:-INFO}
-      # /use_stored_grammar reads grammar stores from the Redis API (GRAMMAR_STORE_PLAN.md).
-      GRAMMAR_STORE_URL: http://redis:8083
+      # /use_stored_grammar reads grammar stores from the storage API (GRAMMAR_STORE_PLAN.md).
+      GRAMMAR_STORE_URL: http://storage:8083
   vampire:
     build:
       dockerfile: Docker/Dockerfile-vampire
@@ -55,7 +46,7 @@ services:
     ports:
       - '8082:8082'
     environment:
-      REDIS_API_URL: http://redis:8083
+      REDIS_API_URL: http://storage:8083
       # Root log level for the FastAPI service; DEBUG restores the per-check
       # subprocess lines. Set LOG_DIR to also write LOG_DIR/<session key>.log
       # per run (mount it as a volume if you want the files on the host).
@@ -71,12 +62,12 @@ services:
       VAMPIRE_KEEP_TPTP: ${VAMPIRE_KEEP_TPTP:-true}
     volumes:
       - ../inference/tmp:/vampire/tmp
-    # Same backstop as redis: a run that grows without bound should kill its own container
+    # Same backstop as storage: a run that grows without bound should kill its own container
     # and be visible in `docker inspect`, not take the daemon with it. Observed steady
     # state ~1 GB.
     mem_limit: 3g
     depends_on:
-      redis:
+      storage:
         condition: service_healthy
   gswb:
     build:
@@ -139,4 +130,6 @@ services:
     restart: always
 
 volumes:
+  # All sessions and grammar stores: `docker compose down -v` deletes it.
+  storage-data:
   lm-models:
