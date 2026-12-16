@@ -1,4 +1,4 @@
-"""Grammar files kept in Redis, so the browser's grammar explorer and a LiGER can reach them.
+"""Grammar files kept in the storage API's database, so the browser's grammar explorer and a LiGER can reach them.
 
 A store (default name `grammars`) mirrors the checkout's `grammars/` folder. It is
 persistent development state, not a session: no expiry, and it never shares keys with the
@@ -32,6 +32,7 @@ import threading
 from datetime import datetime, timezone
 
 from Redis.grammar_paths import InvalidGrammarPath, is_text, normalize, select, sha256_of
+from Redis.kv_store import store_client
 
 INDEX_KEY = "grammar_store_index"
 DEFAULT_STORE = "grammars"
@@ -55,12 +56,6 @@ class InvalidStoreName(ValueError):
 
 class SnapshotGone(LookupError):
     """The revision asked for is not (or no longer) in the store's history."""
-
-
-def _redis_client():
-    # Imported here so the sync tool's tests can load this module without the redis package.
-    from Redis.redis_store import redis_client
-    return redis_client()
 
 
 def _now_iso():
@@ -107,7 +102,7 @@ def _live(entry):
 
 
 def list_stores(client=None):
-    client = client or _redis_client()
+    client = client or store_client()
     names = _load_json(client, INDEX_KEY) or []
     stores = []
     for name in names:
@@ -119,7 +114,7 @@ def list_stores(client=None):
 
 def load_manifest(store=DEFAULT_STORE, since=None, client=None):
     """The manifest; with `since`, only entries (tombstones included) changed after it."""
-    client = client or _redis_client()
+    client = client or store_client()
     manifest = _load_manifest(client, _check_store(store))
     if since is not None:
         since = int(since)
@@ -134,7 +129,7 @@ def load_manifest(store=DEFAULT_STORE, since=None, client=None):
 def read_files(store, paths, revision=None, client=None):
     """{path: {text|base64, sha256}|None}, None for a path the store does not hold. With
     `revision`, as of that snapshot (SnapshotGone when it is not in the history)."""
-    client = client or _redis_client()
+    client = client or store_client()
     _check_store(store)
     if revision is None:
         files = _load_manifest(client, store)["files"]
@@ -195,7 +190,7 @@ def _register_store(client, store):
 
 def write_file(store, path, *, text=None, base64_data=None, base_sha256=None,
                updated_by="unknown", client=None):
-    client = client or _redis_client()
+    client = client or store_client()
     _check_store(store)
     path = normalize(path)
     data, stored = _content(text, base64_data)
@@ -236,7 +231,7 @@ def _tombstone(manifest, path, revision, updated_by):
 
 
 def delete_file(store, path, *, base_sha256, updated_by="unknown", client=None):
-    client = client or _redis_client()
+    client = client or store_client()
     _check_store(store)
     path = normalize(path)
     if base_sha256 is None:
@@ -253,7 +248,7 @@ def delete_file(store, path, *, base_sha256, updated_by="unknown", client=None):
 
 
 def rename_file(store, source, target, *, base_sha256, updated_by="unknown", client=None):
-    client = client or _redis_client()
+    client = client or store_client()
     _check_store(store)
     source, target = normalize(source), normalize(target)
     if source == target:
@@ -297,7 +292,7 @@ def upload_folder(store, folder, files, *, base=None, overwrite=(), dry_run=True
     holds afterwards (a conflict left alone keeps its old base entry). With `dry_run`
     nothing is written.
     """
-    client = client or _redis_client()
+    client = client or store_client()
     _check_store(store)
     folder = normalize(folder)
     base = {} if base is None else dict(base)
@@ -433,7 +428,7 @@ def pin_snapshot(store, revision=None, client=None):
     just used) if the history still has it, else SnapshotGone. Pinning the oldest out of
     a full history drops it, and the blobs only it named.
     """
-    client = client or _redis_client()
+    client = client or store_client()
     _check_store(store)
     with _WRITE_LOCK:
         manifest = _load_manifest(client, store)
@@ -473,7 +468,7 @@ def pin_snapshot(store, revision=None, client=None):
 def load_revision(store, revision, client=None):
     """A revision's files as pin_snapshot returns them, without pinning or re-pinning it:
     for readers that only look (LiGER's /xle_lexical_edges). SnapshotGone as there."""
-    client = client or _redis_client()
+    client = client or store_client()
     _check_store(store)
     revision = int(revision)
     manifest = _load_manifest(client, store)
@@ -490,6 +485,6 @@ def load_revision(store, revision, client=None):
 
 
 def list_snapshots(store, client=None):
-    client = client or _redis_client()
+    client = client or store_client()
     _check_store(store)
     return {"store": store, "snapshots": _load_snapshot_index(client, store)}

@@ -6,7 +6,7 @@ read the old list, and the last writer put the other's bank back -- listed, with
 already gone. The fake below yields between reading and writing the index, which is what
 made the race reproducible.
 
-Runs against a fake redis (a dict), so no service needs to be up:
+Runs against a temporary SQLite file, so no service needs to be up:
 
     python3 tests/test_regression_session_delete.py
 """
@@ -15,10 +15,8 @@ import os
 import sys
 import threading
 import time
-import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.modules.setdefault("redis", types.SimpleNamespace(Redis=object))
 
 from Redis.redis_store import (  # noqa: E402
     REGRESSION_SCHEMA_VERSION,
@@ -26,25 +24,17 @@ from Redis.redis_store import (  # noqa: E402
     list_recent_sessions,
     save_regression_session,
 )
+from Redis.tests.temp_store import TempStore  # noqa: E402
 
 
-class SlowIndexRedis:
-    """get/set/delete of strings; reading the index yields, so parallel writers interleave."""
+class SlowIndexStore(TempStore):
+    """Reading the index yields, so parallel writers interleave."""
 
-    def __init__(self):
-        self.values = {}
-
-    def get(self, key):
-        value = self.values.get(key)
+    def get(self, key, touch=True):
+        value = super().get(key, touch)
         if key == "regression_sessions_index":
             time.sleep(0.01)
         return value
-
-    def set(self, key, value, ex=None):
-        self.values[key] = value
-
-    def delete(self, key):
-        self.values.pop(key, None)
 
 
 def session(key):
@@ -67,7 +57,7 @@ def stored_keys(client):
 
 
 def test_parallel_deletes_all_leave_the_index():
-    client = SlowIndexRedis()
+    client = SlowIndexStore()
     keys = [f"bank-{i}" for i in range(6)]
     for key in keys:
         save_regression_session(key, session(key), client=client)
@@ -84,7 +74,7 @@ def test_parallel_deletes_all_leave_the_index():
 
 
 def test_batch_delete_takes_results_and_progress_and_keeps_the_rest():
-    client = SlowIndexRedis()
+    client = SlowIndexStore()
     for key in ["keep", "drop"]:
         save_regression_session(key, session(key), client=client)
         client.set(key, json.dumps({"results": {"n0": []}}))
@@ -100,7 +90,7 @@ def test_batch_delete_takes_results_and_progress_and_keeps_the_rest():
 
 
 def test_a_key_that_is_not_a_results_record_survives():
-    client = SlowIndexRedis()
+    client = SlowIndexStore()
     save_regression_session("last_session", session("last_session"), client=client)
     client.set("last_session", json.dumps({"results": {}}))
     save_regression_session("odd", session("odd"), client=client)

@@ -1,6 +1,6 @@
 """Grammar store (Redis/grammar_store.py): conditional writes, tombstones, revisions, paths.
 
-Runs against a fake redis (a dict), so no service needs to be up:
+Runs against a temporary SQLite file, so no service needs to be up:
 
     python3 -m unittest tests.test_grammar_store        (from the repo root)
 """
@@ -8,11 +8,9 @@ import base64
 import json
 import os
 import sys
-import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.modules.setdefault("redis", types.SimpleNamespace(Redis=object))
 
 from Redis import grammar_store as gs  # noqa: E402
 from Redis.grammar_paths import (  # noqa: E402
@@ -21,25 +19,12 @@ from Redis.grammar_paths import (  # noqa: E402
     select,
     sha256_of,
 )
-
-
-class FakeRedis:
-    def __init__(self):
-        self.values = {}
-
-    def get(self, key):
-        return self.values.get(key)
-
-    def set(self, key, value, ex=None):
-        self.values[key] = value
-
-    def delete(self, key):
-        self.values.pop(key, None)
+from Redis.tests.temp_store import TempStore  # noqa: E402
 
 
 class GrammarStoreTest(unittest.TestCase):
     def setUp(self):
-        self.client = FakeRedis()
+        self.client = TempStore()
 
     def write(self, path, text, base=None, store="grammars"):
         return gs.write_file(store, path, text=text, base_sha256=base, updated_by="test",
@@ -142,7 +127,7 @@ class GrammarStoreTest(unittest.TestCase):
 
 class GrammarStoreHistoryTest(unittest.TestCase):
     def setUp(self):
-        self.client = FakeRedis()
+        self.client = TempStore()
 
     def write(self, path, text):
         entry = gs.load_manifest("grammars", client=self.client)["files"].get(path)
@@ -228,7 +213,7 @@ class GrammarStoreUploadTest(unittest.TestCase):
     """A folder upload syncs the store folder to it, three-way against the last upload."""
 
     def setUp(self):
-        self.client = FakeRedis()
+        self.client = TempStore()
 
     def write(self, path, text, base=None):
         return gs.write_file("grammars", path, text=text, base_sha256=base, updated_by="test",

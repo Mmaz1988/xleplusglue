@@ -1,0 +1,16 @@
+# The storage API (:8083) with its SQLite file on the /data volume.
+FROM python:3.9-slim
+
+WORKDIR /storage
+
+COPY Redis/requirements.txt /storage/
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY Redis /storage/Redis
+
+ENV STORAGE_DB_PATH=/data/xleplusglue.sqlite3
+VOLUME /data
+EXPOSE 8083
+
+# One process only: the API's locks are in-process (Redis/kv_store.py).
+CMD ["uvicorn", "Redis.redis_endpoints:app", "--host", "0.0.0.0", "--port", "8083"]

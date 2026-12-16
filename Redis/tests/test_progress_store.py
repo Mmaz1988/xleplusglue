@@ -11,7 +11,7 @@ working from one that died mid-batch. Observed 2026-09-07: a record reading
 `state: completed, proofCount: 8` carried the timestamp of the run's *start*, 6ms after
 the "Vampire request ... items=1" log line, which reads as a run that finished instantly.
 
-Runs against a fake redis (a dict), so no service needs to be up:
+Runs against a temporary SQLite file, so no service needs to be up:
 
     python3 -m unittest Redis.tests.test_progress_store      (from the repo root, or /redis in the redis image)
 """
@@ -19,35 +19,15 @@ import json
 import os
 import sys
 import time
-import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # the repo root
-
-# Same stub as tests/test_regression_session_versions.py: the store imports the redis client
-# at module scope only to build a connection in redis_client(), which these tests never call.
-sys.modules.setdefault("redis", types.SimpleNamespace(Redis=object))
 
 from Redis.redis_store import (  # noqa: E402
     load_vampire_progress,
     save_vampire_progress,
 )
-
-
-class FakeRedis:
-    """Enough of the redis client for the progress store: get/set/delete of strings."""
-
-    def __init__(self):
-        self.values = {}
-
-    def get(self, key):
-        return self.values.get(key)
-
-    def set(self, key, value, ex=None):
-        self.values[key] = value
-
-    def delete(self, key):
-        self.values.pop(key, None)
+from Redis.tests.temp_store import TempStore  # noqa: E402
 
 
 def check(condition, message):
@@ -58,7 +38,7 @@ def check(condition, message):
 
 def test_a_later_write_advances_updatedat():
     """The load-mutate-save cycle `_update_vampire_progress` performs, twice."""
-    client = FakeRedis()
+    client = TempStore()
 
     first = save_vampire_progress("s1", {"state": "running", "itemCount": 0}, client=client)
     # Two writes in the same microsecond would make `>` compare equal timestamps and fail
@@ -81,7 +61,7 @@ def test_a_later_write_advances_updatedat():
 def test_a_caller_supplied_updatedat_does_not_survive():
     """The store owns this field. A payload that names it is describing the *previous*
     write -- honouring it is how the value froze in the first place."""
-    client = FakeRedis()
+    client = TempStore()
 
     stale = "2000-01-01T00:00:00+00:00"
     saved = save_vampire_progress("s1", {"state": "running", "updatedAt": stale}, client=client)
@@ -91,7 +71,7 @@ def test_a_caller_supplied_updatedat_does_not_survive():
 
 def test_the_rest_of_the_payload_is_preserved():
     """The stamping must not be the only thing a write does."""
-    client = FakeRedis()
+    client = TempStore()
 
     saved = save_vampire_progress(
         "s1",

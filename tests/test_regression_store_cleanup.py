@@ -2,19 +2,16 @@
 results and progress records without a session go; banks, open sessions, running sessions,
 chat and analysis keys stay.
 
-Runs against a fake redis (a dict with idle times), so no service needs to be up:
+Runs against a temporary SQLite file, so no service needs to be up:
 
     python3 tests/test_regression_store_cleanup.py
 """
-import fnmatch
 import json
 import os
 import sys
-import types
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.modules.setdefault("redis", types.SimpleNamespace(Redis=object))
 
 from Redis.redis_store import (  # noqa: E402
     REGRESSION_SCHEMA_VERSION,
@@ -23,35 +20,10 @@ from Redis.redis_store import (  # noqa: E402
     list_recent_sessions,
     save_regression_session,
 )
+from Redis.tests.temp_store import TempStore  # noqa: E402
 
 NOW = datetime(2026, 10, 6, 12, 0, tzinfo=timezone.utc)
 DAY = 24 * 3600
-
-
-class FakeRedis:
-    def __init__(self):
-        self.values = {}
-        self.idle = {}
-
-    def get(self, key):
-        return self.values.get(key)
-
-    def set(self, key, value, ex=None):
-        self.values[key] = value
-        self.idle[key] = 0
-
-    def delete(self, key):
-        self.values.pop(key, None)
-        self.idle.pop(key, None)
-
-    def scan_iter(self, match=None):
-        return [key for key in list(self.values) if match is None or fnmatch.fnmatch(key, match)]
-
-    def object(self, subcommand, key):
-        return self.idle.get(key) if key in self.values else None
-
-    def memory_usage(self, key):
-        return len(self.values.get(key) or "")
 
 
 def session(key):
@@ -68,9 +40,9 @@ def stored(client, key, updated_hours_ago):
     for entry in index:
         if entry["sessionKey"] == key:
             entry["updatedAt"] = when
-    client.values["regression_sessions_index"] = json.dumps(index)
+    client.set("regression_sessions_index", json.dumps(index))
     for name in (f"regression_session:{key}", key, f"vampire_progress:{key}"):
-        client.idle[name] = int(updated_hours_ago * 3600)
+        client.age(name, int(updated_hours_ago * 3600))
 
 
 def check(condition, message):
@@ -86,7 +58,7 @@ def test_the_default_key_pattern():
 
 
 def test_sweeps_stale_unnamed_sessions_and_orphans_only():
-    client = FakeRedis()
+    client = TempStore()
     old_default = "session-2026-10-01_08-50-54-457Z"
     fresh_default = "session-2026-10-06_10-00-00-000Z"
     open_default = "session-2026-09-29_09-23-12-099Z"
@@ -98,23 +70,23 @@ def test_sweeps_stale_unnamed_sessions_and_orphans_only():
     stored(client, running_default, 72)
     # Results and progress of a bank deleted long ago, and of a run never saved.
     client.set("first-degree", json.dumps({"results": {}}))
-    client.idle["first-degree"] = 3 * DAY
+    client.age("first-degree", 3 * DAY)
     client.set("vampire_progress:first-degree", json.dumps({"state": "completed"}))
-    client.idle["vampire_progress:first-degree"] = 3 * DAY
+    client.age("vampire_progress:first-degree", 3 * DAY)
     # The same, but touched ten minutes ago: its session may not have been saved yet.
     client.set("recent-unsaved", json.dumps({"results": {}}))
-    client.idle["recent-unsaved"] = 600
+    client.age("recent-unsaved", 600)
     # Not ours.
     client.set("chat-2026-10-01_10-00-00-000Z-abc", json.dumps({"results": {}}))
-    client.idle["chat-2026-10-01_10-00-00-000Z-abc"] = 5 * DAY
+    client.age("chat-2026-10-01_10-00-00-000Z-abc", 5 * DAY)
     client.set("analysis_document:x", "{}")
-    client.idle["analysis_document:x"] = 5 * DAY
+    client.age("analysis_document:x", 5 * DAY)
     client.set("last_session", json.dumps({"results": {}}))
-    client.idle["last_session"] = 5 * DAY
+    client.age("last_session", 5 * DAY)
     client.set("some-other-key", "not a results record")
-    client.idle["some-other-key"] = 5 * DAY
+    client.age("some-other-key", 5 * DAY)
 
-    # An orphan whose record says it is old although Redis just restarted (idle time 0).
+    # An orphan whose record says it is old although it was just read (idle time 0).
     client.set("restarted-orphan", json.dumps({"results": {}, "updatedAt": (NOW - timedelta(days=3)).isoformat()}))
     client.set("vampire_progress:restarted-orphan",
                json.dumps({"state": "completed", "updatedAt": (NOW - timedelta(days=3)).isoformat()}))
@@ -128,7 +100,7 @@ def test_sweeps_stale_unnamed_sessions_and_orphans_only():
     for key, idle in ((f"regression_document:{old_default}:n0", 0), ("regression_document:gone:n0", 3 * DAY),
                       ("regression_document:being-saved:n0", 1), ("regression_document:degree-basic-disambig:n0", 5 * DAY)):
         client.set(key, "{}")
-        client.idle[key] = idle
+        client.age(key, idle)
 
     report = cleanup_regression_store(keep=[open_default], busy=[running_default], client=client, now=NOW)
 
@@ -139,7 +111,7 @@ def test_sweeps_stale_unnamed_sessions_and_orphans_only():
           "a fresh one, and a kept session's, are kept")
 
     check("restarted-orphan" not in client.values and "vampire_progress:restarted-orphan" not in client.values,
-          "records are aged by their own timestamp, not by Redis idle time")
+          "records are aged by their own timestamp, not by their idle time")
     check("unstamped-orphan" not in client.values, "unstamped results are aged by their progress record")
 
     check(report["sessions"] == [old_default], "only the stale, closed, idle unnamed session is swept")
@@ -159,7 +131,7 @@ def test_sweeps_stale_unnamed_sessions_and_orphans_only():
 
 
 def test_drops_index_entries_without_a_session():
-    client = FakeRedis()
+    client = TempStore()
     stored(client, "degree-test-full", 5)
     client.delete("regression_session:degree-test-full")
 
@@ -170,7 +142,7 @@ def test_drops_index_entries_without_a_session():
 
 
 def test_a_dry_run_deletes_nothing():
-    client = FakeRedis()
+    client = TempStore()
     stored(client, "session-2026-10-01_08-50-54-457Z", 48)
     before = dict(client.values)
 
@@ -182,7 +154,7 @@ def test_a_dry_run_deletes_nothing():
 
 def test_a_session_open_in_a_browser_is_never_swept():
     from Redis.redis_store import hold_session_lease, release_session_lease
-    client = FakeRedis()
+    client = TempStore()
     open_default = "session-2026-10-01_08-50-54-457Z"
     stored(client, open_default, 48)
     hold_session_lease(open_default, "tab-1", client=client)
@@ -201,7 +173,7 @@ def test_a_session_open_in_a_browser_is_never_swept():
 
 
 def test_a_session_with_a_run_going_is_never_swept():
-    client = FakeRedis()
+    client = TempStore()
     running = "session-2026-10-01_08-50-54-457Z"
     stored(client, running, 48)
     client.set(f"vampire_progress:{running}",

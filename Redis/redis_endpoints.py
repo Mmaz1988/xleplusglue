@@ -10,6 +10,7 @@ from Redis import grammar_store
 from Redis.grammar_paths import InvalidGrammarPath
 from Redis.grammar_store import GrammarStoreConflict, InvalidStoreName, SnapshotGone
 from Redis.http_compression import add_compression
+from Redis.kv_store import store_client
 from Redis.redis_store import (
     UnsupportedSchemaVersion,
     clear_chat_document,
@@ -66,6 +67,26 @@ def _cleanup_loop(stop: threading.Event):
 
 
 _cleanup_stop = threading.Event()
+
+
+# Expired rows (analysis and chat documents, session leases) are never served; this frees
+# their space. Independent of the session cleanup above, which can be turned off.
+EXPIRY_PURGE_INTERVAL_SECONDS = 300
+
+
+def _expiry_loop(stop: threading.Event):
+    while not stop.wait(EXPIRY_PURGE_INTERVAL_SECONDS):
+        try:
+            store_client().purge_expired()
+        except Exception:
+            logger.exception("Deleting expired records failed; trying again next interval")
+
+
+@app.on_event("startup")
+def open_store():
+    # Here rather than on the first request: a database that does not open stops the service.
+    store_client().purge_expired()
+    threading.Thread(target=_expiry_loop, args=(_cleanup_stop,), daemon=True, name="expiry-purge").start()
 
 
 @app.on_event("startup")
@@ -345,7 +366,7 @@ def delete_gswb_batch_session(session_key: str):
 
 
 # --- Grammar store (docs/plans/GRAMMAR_STORE_PLAN.md) -------------------------------------
-# Grammar files in Redis for the client's grammar explorer and LiGER's /use_stored_grammar;
+# Grammar files in the database for the client's grammar explorer and LiGER's /use_stored_grammar;
 # tools/grammar_sync.py keeps a store and the checkout's grammars/ in step. Every change
 # names the sha256 it was based on: a mismatch is 409 with the store's current sha256.
 

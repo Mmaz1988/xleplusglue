@@ -6,7 +6,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-import redis
+from Redis.kv_store import store_client
 
 logger = logging.getLogger(__name__)
 
@@ -14,17 +14,8 @@ logger = logging.getLogger(__name__)
 ANALYSIS_DOCUMENT_TTL_SECONDS = int(os.getenv("ANALYSIS_DOCUMENT_TTL_SECONDS", "900"))
 
 
-def redis_client():
-    return redis.Redis(
-        host=os.getenv("REDIS_HOST", "localhost"),
-        port=int(os.getenv("REDIS_PORT", "6379")),
-        db=int(os.getenv("REDIS_DB", "0")),
-        decode_responses=True,
-    )
-
-
 def load_last_session(session_key="last_session", client=None):
-    client = client or redis_client()
+    client = client or store_client()
     raw = client.get(session_key)
     if not raw:
         return {"results": {}}
@@ -59,14 +50,13 @@ def _build_last_session_summary(payload):
 def _prepare_last_session_payload(payload):
     prepared = dict(payload or {})
     prepared["_summary"] = _build_last_session_summary(prepared)
-    # When the results last changed, for the store cleanup: Redis's own idle time restarts
-    # at zero whenever Redis reloads, so it cannot age a record across restarts.
+    # When the results last changed, for the store cleanup.
     prepared["updatedAt"] = _now_iso()
     return prepared
 
 
 def clear_last_session(session_key, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     client.delete(session_key)
 
 
@@ -75,7 +65,7 @@ def _analysis_document_key(session_key):
 
 
 def load_analysis_document(session_key, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     raw = client.get(_analysis_document_key(session_key))
     if not raw:
         return None
@@ -88,7 +78,7 @@ def load_analysis_document(session_key, client=None):
 
 
 def save_analysis_document(session_key, payload, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     current = load_analysis_document(session_key, client=client)
     document = dict(payload or {})
     now = _now_iso()
@@ -106,7 +96,7 @@ def save_analysis_document(session_key, payload, client=None):
 
 
 def clear_analysis_document(session_key, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     client.delete(_analysis_document_key(session_key))
     return {"status": "ok"}
 
@@ -119,7 +109,7 @@ def _chat_document_key(session_key):
 
 
 def load_chat_document(session_key, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     raw = client.get(_chat_document_key(session_key))
     if not raw:
         return None
@@ -132,7 +122,7 @@ def load_chat_document(session_key, client=None):
 
 
 def save_chat_document(session_key, payload, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     current = load_chat_document(session_key, client=client)
     document = dict(payload or {})
     now = _now_iso()
@@ -150,7 +140,7 @@ def save_chat_document(session_key, payload, client=None):
 
 
 def clear_chat_document(session_key, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     client.delete(_chat_document_key(session_key))
     return {"status": "ok"}
 
@@ -160,7 +150,7 @@ def _gswb_batch_session_key(session_key):
 
 
 def save_gswb_batch_session(session_key, payload, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     payload = dict(payload or {})
     payload["updatedAt"] = _now_iso()
     if not payload.get("createdAt"):
@@ -170,7 +160,7 @@ def save_gswb_batch_session(session_key, payload, client=None):
 
 
 def load_gswb_batch_session(session_key, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     raw = client.get(_gswb_batch_session_key(session_key))
     if not raw:
         return {"outputs": {}, "report": ""}
@@ -183,7 +173,7 @@ def load_gswb_batch_session(session_key, client=None):
 
 
 def clear_gswb_batch_session(session_key, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     client.delete(_gswb_batch_session_key(session_key))
     return {"status": "ok"}
 
@@ -456,7 +446,7 @@ def _save_sessions_index(client, sessions):
 # Every index change is a read-modify-write of one JSON list, and the endpoints run in a
 # thread pool: two deletes in parallel each read the old list, and the last writer put the
 # other's bank back -- listed, with its blob already gone. One lock serialises them; the
-# CRUD service is a single uvicorn process (Docker/redis-init.sh) and is the index's only
+# CRUD service is a single uvicorn process (Docker/Dockerfile-storage) and is the index's only
 # writer.
 _SESSIONS_INDEX_LOCK = threading.Lock()
 
@@ -469,7 +459,7 @@ def _update_sessions_index(client, mutate):
 
 
 def list_recent_sessions(client=None):
-    client = client or redis_client()
+    client = client or store_client()
     sessions = _load_sessions_index(client)
     return sorted(sessions, key=lambda item: item.get("updatedAt", ""), reverse=True)
 
@@ -633,7 +623,7 @@ def _stored_skeleton(client, session_key):
 
 
 def save_regression_session(session_key, payload, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     payload = _prepare_regression_session_payload(session_key, payload)
     documents = payload["analysis"].get("documents") or {}
     stats = {key: _document_stats(document) for key, document in documents.items()}
@@ -666,7 +656,7 @@ def patch_regression_session(session_key, paths, client=None):
     predictable replace is easier to reason about than a merge whose result depends on
     what was already there.
     """
-    client = client or redis_client()
+    client = client or store_client()
     with _SESSION_WRITE_LOCK:
         found = _stored_skeleton(client, session_key)
         if not found:
@@ -756,7 +746,7 @@ def load_regression_session_json(session_key, client=None):
     never parsed on the way out (a long discourse is hundreds of megabytes, and parsing it
     and FastAPI's encoder walking it were most of a load's memory). "{}" if nothing is
     stored; refusals as load_regression_session."""
-    client = client or redis_client()
+    client = client or store_client()
     raw = client.get(_session_storage_key(session_key))
     if not raw:
         return "{}"
@@ -789,7 +779,7 @@ def load_regression_session_skeleton_json(session_key, client=None):
     body, 2026-11-05), and building that body took the store's memory with it. A session
     stored inline, or v5, comes whole, with no ids left to read. `{"session": {},
     "documentIds": []}` if nothing is stored; refusals as load_regression_session."""
-    client = client or redis_client()
+    client = client or store_client()
     raw = client.get(_session_storage_key(session_key))
     payload = None
     if raw:
@@ -809,7 +799,7 @@ def load_regression_session_skeleton_json(session_key, client=None):
 
 def load_regression_document_json(session_key, document_id, client=None):
     """One stored per-item document as its stored text, unparsed; None if there is none."""
-    client = client or redis_client()
+    client = client or store_client()
     raw = client.get(_session_document_key(session_key, document_id))
     if not raw:
         return None
@@ -822,7 +812,7 @@ def load_regression_session(session_key, client=None):
     Never guesses: a session this server does not understand -- older or newer -- is
     refused rather than read with the wrong field expectations.
     """
-    client = client or redis_client()
+    client = client or store_client()
     raw = client.get(_session_storage_key(session_key))
     if not raw:
         return {}
@@ -859,7 +849,7 @@ def _is_last_session_record(client, key):
     bank's own key), so deleting a bank never takes an unrelated key of the same name."""
     if key in _RESERVED_KEYS or ":" in key:
         return False
-    raw = client.get(key)
+    raw = client.get(key, touch=False)
     if not raw:
         return False
     if isinstance(raw, bytes):
@@ -889,7 +879,7 @@ def _delete_session_documents(client, session_key):
 def delete_regression_sessions(session_keys, client=None):
     """Delete banks with everything stored under their key -- the session, its Vampire
     results and its progress record -- and drop them from the index in ONE update."""
-    client = client or redis_client()
+    client = client or store_client()
     keys = [str(key) for key in (session_keys or []) if str(key or "").strip()]
     for session_key in keys:
         _delete_session_documents(client, session_key)
@@ -913,15 +903,6 @@ _FOREIGN_KEY_PREFIXES = ("chat-", "analysis-")
 
 def is_default_session_key(session_key):
     return bool(DEFAULT_SESSION_KEY.match(str(session_key or "")))
-
-
-def _idle_seconds(client, key):
-    """Seconds since the key was last read or written (Redis OBJECT IDLETIME), or None."""
-    try:
-        idle = client.object("idletime", key)
-    except Exception:
-        return None
-    return int(idle) if idle is not None else None
 
 
 def _age_seconds(iso, now):
@@ -948,20 +929,20 @@ def _session_lease_key(session_key, holder_id):
 
 
 def hold_session_lease(session_key, holder_id, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     client.set(_session_lease_key(session_key, holder_id), _now_iso(), ex=SESSION_LEASE_TTL_SECONDS)
     return {"status": "ok", "ttlSeconds": SESSION_LEASE_TTL_SECONDS}
 
 
 def release_session_lease(session_key, holder_id, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     client.delete(_session_lease_key(session_key, holder_id))
     return {"status": "ok"}
 
 
 def leased_session_keys(client=None):
     """Sessions some browser currently holds open."""
-    client = client or redis_client()
+    client = client or store_client()
     leased = set()
     for key in client.scan_iter(match="session_open:*"):
         key = key.decode("utf-8") if isinstance(key, bytes) else key
@@ -976,7 +957,7 @@ def _running_session_keys(client, now, horizon_seconds=3600):
     running = set()
     for key in client.scan_iter(match="vampire_progress:*"):
         key = key.decode("utf-8") if isinstance(key, bytes) else key
-        raw = client.get(key)
+        raw = client.get(key, touch=False)
         if isinstance(raw, bytes):
             raw = raw.decode("utf-8")
         try:
@@ -1007,7 +988,7 @@ def cleanup_regression_store(keep=(), busy=(), max_age_seconds=CLEANUP_MAX_AGE_S
     sessions with a Vampire run in progress (`busy`, and any whose progress record says it is
     running), chat and analysis keys, and the store's own keys.
     """
-    client = client or redis_client()
+    client = client or store_client()
     now = now or datetime.now(timezone.utc)
     protected = ({str(key) for key in (keep or ())} | {str(key) for key in (busy or ())}
                  | leased_session_keys(client) | _running_session_keys(client, now))
@@ -1016,21 +997,15 @@ def cleanup_regression_store(keep=(), busy=(), max_age_seconds=CLEANUP_MAX_AGE_S
     report = {"dryRun": bool(dry_run), "sessions": [], "results": [], "progress": [], "documents": [],
               "indexEntries": [], "bytes": 0}
 
-    def size(key):
-        try:
-            return int(client.memory_usage(key) or 0)
-        except Exception:
-            return 0
-
     def stale(key, updated_at=None):
         age = _age_seconds(updated_at, now) if updated_at else None
         if age is None:
-            age = _idle_seconds(client, key)
+            age = client.idle_seconds(key)
         return age is not None and age >= max_age_seconds
 
     def stamp(key):
         """The record's own updatedAt, if it is a JSON object that has one."""
-        raw = client.get(key)
+        raw = client.get(key, touch=False)
         if isinstance(raw, bytes):
             raw = raw.decode("utf-8")
         try:
@@ -1049,7 +1024,7 @@ def cleanup_regression_store(keep=(), busy=(), max_age_seconds=CLEANUP_MAX_AGE_S
             continue
         if stale(_session_storage_key(session_key), (indexed.get(session_key) or {}).get("updatedAt")):
             report["sessions"].append(session_key)
-            report["bytes"] += size(_session_storage_key(session_key))
+            report["bytes"] += client.size(_session_storage_key(session_key))
 
     for key in client.scan_iter():
         key = key.decode("utf-8") if isinstance(key, bytes) else key
@@ -1061,7 +1036,7 @@ def cleanup_regression_store(keep=(), busy=(), max_age_seconds=CLEANUP_MAX_AGE_S
             if owner not in protected and (owner not in stored_sessions or owner in report["sessions"]) \
                     and (owner in report["sessions"] or stale(key)):
                 report["documents"].append(key)
-                report["bytes"] += size(key)
+                report["bytes"] += client.size(key)
             continue
         if key.startswith("vampire_progress:"):
             owner = key[len("vampire_progress:"):]
@@ -1069,7 +1044,7 @@ def cleanup_regression_store(keep=(), busy=(), max_age_seconds=CLEANUP_MAX_AGE_S
                 continue
             if (owner not in stored_sessions or owner in report["sessions"]) and stale(key, stamp(key)):
                 report["progress"].append(key)
-                report["bytes"] += size(key)
+                report["bytes"] += client.size(key)
         elif ":" not in key and key not in _RESERVED_KEYS and key not in protected \
                 and not key.startswith(_FOREIGN_KEY_PREFIXES):
             # Results written before they were stamped are aged by their run's progress
@@ -1078,7 +1053,7 @@ def cleanup_regression_store(keep=(), busy=(), max_age_seconds=CLEANUP_MAX_AGE_S
                     and _is_last_session_record(client, key) \
                     and stale(key, stamp(key) or stamp(_vampire_progress_key(key))):
                 report["results"].append(key)
-                report["bytes"] += size(key)
+                report["bytes"] += client.size(key)
 
     deleted = set(report["sessions"])
     report["indexEntries"] = [key for key in indexed
@@ -1114,7 +1089,7 @@ def _default_vampire_progress(session_key):
 
 
 def load_vampire_progress(session_key="last_session", client=None):
-    client = client or redis_client()
+    client = client or store_client()
     raw = client.get(_vampire_progress_key(session_key))
     if not raw:
         return _default_vampire_progress(session_key)
@@ -1145,7 +1120,7 @@ def load_vampire_progress(session_key="last_session", client=None):
 
 
 def save_vampire_progress(session_key, payload, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     prepared = dict(_default_vampire_progress(session_key))
     prepared.update(dict(payload or {}))
     prepared["sessionKey"] = session_key
@@ -1161,7 +1136,7 @@ def save_vampire_progress(session_key, payload, client=None):
 
 
 def request_vampire_cancel(session_key, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     progress = load_vampire_progress(session_key, client=client)
     progress["state"] = "cancel_requested"
     progress["cancelRequested"] = True
@@ -1171,7 +1146,7 @@ def request_vampire_cancel(session_key, client=None):
 
 
 def clear_vampire_progress(session_key, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     client.delete(_vampire_progress_key(session_key))
     return {"status": "ok"}
 
@@ -1188,7 +1163,7 @@ def summarize_last_session(payload=None):
 
 
 def merge_last_session(session_key, payload, client=None):
-    client = client or redis_client()
+    client = client or store_client()
     existing = load_last_session(session_key, client=client)
     merged_payload = dict(existing) if isinstance(existing, dict) else {}
     incoming_payload = dict(payload or {})

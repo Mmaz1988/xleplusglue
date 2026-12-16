@@ -5,21 +5,15 @@ and a v3 one were indistinguishable on read and v3 client code would have read a
 session's fields as if they were its own. These tests pin the three outcomes that
 replaced the guessing.
 
-Runs against a fake redis (a dict), so no service needs to be up:
+Runs against a temporary SQLite file, so no service needs to be up:
 
     python3 tests/test_regression_session_versions.py
 """
 import json
 import os
 import sys
-import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-# The store imports the redis client at module scope purely to build a connection in
-# redis_client(), which these tests never call -- they pass their own client in. Stub the
-# module so the test runs with nothing installed and nothing running.
-sys.modules.setdefault("redis", types.SimpleNamespace(Redis=object))
 
 from Redis.redis_store import (  # noqa: E402
     REGRESSION_SCHEMA_VERSION,
@@ -33,22 +27,7 @@ from Redis.redis_store import (  # noqa: E402
     patch_regression_session,
     save_regression_session,
 )
-
-
-class FakeRedis:
-    """Enough of the redis client for the session store: get/set/delete of strings."""
-
-    def __init__(self):
-        self.values = {}
-
-    def get(self, key):
-        return self.values.get(key)
-
-    def set(self, key, value, ex=None):
-        self.values[key] = value
-
-    def delete(self, key):
-        self.values.pop(key, None)
+from Redis.tests.temp_store import TempStore  # noqa: E402
 
 
 def v2_session():
@@ -77,7 +56,7 @@ def test_v2_is_refused_rather_than_upgraded():
     that no longer exists means maintaining a path nothing exercises until it silently
     rots. Refused loudly, never read with the wrong field expectations.
     """
-    client = FakeRedis()
+    client = TempStore()
     client.set("regression_session:s1", json.dumps(v2_session()))
 
     try:
@@ -89,7 +68,7 @@ def test_v2_is_refused_rather_than_upgraded():
 
 
 def test_v3_is_refused_rather_than_upgraded():
-    client = FakeRedis()
+    client = TempStore()
     stored = v2_session()
     stored["schemaVersion"] = 3
     stored["analysis"]["document"] = {"sentences": [], "reasoningUpdates": []}
@@ -109,7 +88,7 @@ def test_v4_is_refused_rather_than_upgraded():
     document's discourse entries point at fields a v5 reader does not have. Refused for
     the same reason as v2/v3 -- the stored sessions are testing artifacts, and a silent
     read with the wrong field expectations is exactly what the versioning prevents."""
-    client = FakeRedis()
+    client = TempStore()
     stored = v2_session()
     stored["schemaVersion"] = 4
     stored["analysis"]["documents"] = {
@@ -126,7 +105,7 @@ def test_v4_is_refused_rather_than_upgraded():
 
 
 def test_current_version_round_trips_unchanged():
-    client = FakeRedis()
+    client = TempStore()
     payload = v2_session()
     payload["schemaVersion"] = REGRESSION_SCHEMA_VERSION
     payload["analysis"].pop("document", None)
@@ -155,7 +134,7 @@ def test_current_version_round_trips_unchanged():
 def test_documents_default_to_an_empty_map_rather_than_being_synthesized():
     """Only the client can build real documents; inventing a partition server-side would
     guess at item membership."""
-    client = FakeRedis()
+    client = TempStore()
     payload = v2_session()
     payload["schemaVersion"] = REGRESSION_SCHEMA_VERSION
     payload["analysis"].pop("document", None)
@@ -183,7 +162,7 @@ def v5_session_with_top_k():
 def test_v5_is_upgraded_to_the_reading_selection_on_read():
     """The reference banks are v5 sessions: their top-k is per semantic reading, the v6 one
     global, so a re-run may change verdicts (accepted 2026-10-27); stored ones stay."""
-    client = FakeRedis()
+    client = TempStore()
     client.set("regression_session:s9", json.dumps(v5_session_with_top_k()))
 
     loaded = load_regression_session("s9", client=client)
@@ -206,7 +185,7 @@ def test_v5_is_upgraded_to_the_reading_selection_on_read():
 
 
 def test_v5_is_upgraded_on_write_and_all_needs_no_setting():
-    client = FakeRedis()
+    client = TempStore()
     payload = v5_session_with_top_k()
     payload["inputs"]["vampirePreferences"] = {"anaphora_selection": "all", "anaphora_top_k": 1}
     save_regression_session("s10", payload, client=client)
@@ -218,7 +197,7 @@ def test_v5_is_upgraded_on_write_and_all_needs_no_setting():
 
 
 def test_unsupported_version_is_refused_rather_than_read():
-    client = FakeRedis()
+    client = TempStore()
     stored = v2_session()
     stored["schemaVersion"] = 99
     client.set("regression_session:s3", json.dumps(stored))
@@ -272,7 +251,7 @@ def test_patch_replaces_only_the_named_paths():
     transiently doubles Redis's footprint. Measured: RSS spiking 170 MB -> 1140 MB from a
     12 MB dataset. Almost none of the session changes during a run.
     """
-    client = FakeRedis()
+    client = TempStore()
     payload = v2_session()
     payload["schemaVersion"] = REGRESSION_SCHEMA_VERSION
     payload["analysis"].pop("document", None)
@@ -296,7 +275,7 @@ def test_patch_replaces_only_the_named_paths():
 
 
 def test_patch_creates_missing_intermediate_nodes():
-    client = FakeRedis()
+    client = TempStore()
     payload = v2_session()
     payload["schemaVersion"] = REGRESSION_SCHEMA_VERSION
     payload["analysis"].pop("document", None)
@@ -312,7 +291,7 @@ def test_patch_creates_missing_intermediate_nodes():
 
 def test_patch_refuses_a_session_that_does_not_exist():
     """Patching a key with nothing stored would otherwise invent a session from fragments."""
-    client = FakeRedis()
+    client = TempStore()
     try:
         patch_regression_session("nope", {"analysis.documents": {}}, client=client)
     except KeyError:
@@ -334,16 +313,16 @@ def doc(name, assignments=1):
             "reasoningUpdates": [{"id": f"ru-{name}", "assignments": [{"id": "a"}] * assignments}]}
 
 
-class CountingRedis(FakeRedis):
+class CountingStore(TempStore):
     """Records which keys were read and written."""
 
     def __init__(self):
         super().__init__()
         self.reads, self.writes = [], []
 
-    def get(self, key):
+    def get(self, key, touch=True):
         self.reads.append(key)
-        return super().get(key)
+        return super().get(key, touch)
 
     def set(self, key, value, ex=None):
         self.writes.append(key)
@@ -353,7 +332,7 @@ class CountingRedis(FakeRedis):
 def test_documents_are_stored_apart_and_a_patch_touches_only_its_own():
     """A long discourse made one document 240 MB; stored inline, a discriminant pick parsed
     and rewrote all of it, and the store was OOM-killed (2026-11-03)."""
-    client = CountingRedis()
+    client = CountingStore()
     save_regression_session("s9", current_session({"n0": doc("n0"), "n1": doc("n1")}), client=client)
     check(set(client.values) >= {"regression_session:s9", "regression_document:s9:n0", "regression_document:s9:n1"},
           "each document has a key of its own")
@@ -390,7 +369,7 @@ def test_a_session_is_built_and_trimmed_document_by_document():
     """A full bank was ~500 MB of JSON: the client cannot build it as one body (V8's string
     limit, the tab's heap), so it stores the session without documents, then patches each
     document in, and removes one by patching it with null (2026-11-04)."""
-    client = CountingRedis()
+    client = CountingStore()
     save_regression_session("s10", current_session({}), client=client)
     for name in ("n0", "n1", "n2"):
         patch_regression_session("s10", {f"analysis.documents.{name}": doc(name)}, client=client)
@@ -410,7 +389,7 @@ def test_a_session_is_built_and_trimmed_document_by_document():
 
 
 def test_a_session_stored_inline_is_read_and_split_on_its_next_write():
-    client = FakeRedis()
+    client = TempStore()
     inline = current_session({"n0": doc("n0")})
     inline["metadata"]["createdAt"] = "2026-11-01T00:00:00+00:00"
     client.set("regression_session:old", json.dumps(inline))
@@ -428,7 +407,7 @@ def test_a_session_stored_inline_is_read_and_split_on_its_next_write():
 def test_a_session_is_loaded_document_by_document():
     """A bank too large for one body (lilt-bank-auto, 619 MB, past Chrome's string limit,
     2026-11-05) is read as its skeleton, then each document on its own."""
-    client = CountingRedis()
+    client = CountingStore()
     save_regression_session("s11", current_session({}), client=client)
     for name in ("n0", "n1"):
         patch_regression_session("s11", {f"analysis.documents.{name}": doc(name)}, client=client)
@@ -450,7 +429,7 @@ def test_a_session_is_loaded_document_by_document():
 
 
 def test_an_inline_session_comes_whole_from_the_skeleton_load():
-    client = FakeRedis()
+    client = TempStore()
     inline = current_session({"n0": doc("n0")})
     client.set("regression_session:old2", json.dumps(inline))
     parts = json.loads(load_regression_session_skeleton_json("old2", client=client))
@@ -478,7 +457,7 @@ def test_the_bulky_parts_of_the_skeleton_are_stored_apart():
     """lilt-bank-auto-heuristic's skeleton was 129 MB, 115 of it these four paths, and every
     patch parsed and rewrote it; with the data that took Redis past its limit (OOM,
     2026-11-09). Each is now a key of its own, and a patch touches only what it names."""
-    client = CountingRedis()
+    client = CountingStore()
     session = bulky_session()
     save_regression_session("s12", session, client=client)
     check(SECTION_KEYS <= set(client.values), "each bulky path has a key of its own")
@@ -522,7 +501,7 @@ def test_the_bulky_parts_of_the_skeleton_are_stored_apart():
 
 
 def test_a_session_stored_before_the_sections_is_split_on_its_next_write():
-    client = FakeRedis()
+    client = TempStore()
     save_regression_session("s13", current_session({}), client=client)
     # As written before the sections existed: a skeleton with the bulky parts inline.
     stored = json.loads(client.values["regression_session:s13"])

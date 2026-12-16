@@ -10,16 +10,14 @@ import os
 import shutil
 import sys
 import tempfile
-import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.modules.setdefault("redis", types.SimpleNamespace(Redis=object))
 
 from Redis import grammar_store as gs  # noqa: E402
 from Redis.grammar_paths import sha256_of  # noqa: E402
 from tools import grammar_sync  # noqa: E402
-from tests.test_grammar_store import FakeRedis  # noqa: E402
+from Redis.tests.temp_store import TempStore  # noqa: E402
 
 STORE = "grammars"
 
@@ -28,7 +26,7 @@ class InProcessStore:
     """HttpStore's interface over the store functions."""
 
     def __init__(self):
-        self.client = FakeRedis()
+        self.client = TempStore()
         self.before_write = None  # a hook to change the store between plan and write
 
     def manifest(self):
