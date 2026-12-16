@@ -45,7 +45,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import http_json  # noqa: E402  (tests/)
 
-LIGER, GSWB, REDIS = "http://localhost:8090", "http://localhost:8091", "http://localhost:8083"
+LIGER, GSWB = "http://localhost:8090", "http://localhost:8091"
+REDIS = os.environ.get("REDIS_API_URL", "http://localhost:8083")  # the storage API the banks come from
 VAMPIRE = os.environ.get("VAMPIRE_URL", "http://localhost:8082")  # another Vampire, e.g. new code on :8092
 DEFAULT_BANKS = ["prolog-simple", "prolog-simple-fstr", "basic-short-prolog"]
 
