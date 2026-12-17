@@ -91,6 +91,11 @@ class KeyValueStore:
             except queue.Empty:
                 return
 
+    def check(self):
+        """Raises when the database cannot be read."""
+        with self._connection() as connection:
+            connection.execute("SELECT 1 FROM kv LIMIT 1").fetchone()
+
     def get(self, key, touch=True):
         """The value, or None. `touch=False` leaves the access time alone: for the cleanup,
         whose own look at a record must not make it look used."""

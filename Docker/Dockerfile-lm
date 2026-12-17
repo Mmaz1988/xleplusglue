@@ -17,7 +17,9 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
     python -c "import torch, transformers; print('torch', torch.__version__, 'transformers', transformers.__version__)"
 
 # Every service module (lm/tests and lm/venv are not copied).
-COPY lm/*.py /lm/
+COPY lm/*.py Redis/service_info.py /lm/
+# When the code was built, for /health (service_info.py).
+RUN date -u "+%Y-%m-%d %H:%M UTC" > /lm/build.txt
 
 # Models are downloaded on first use into HF_HOME, which docker-compose mounts as a named
 # volume so a download survives rebuilds and container restarts.

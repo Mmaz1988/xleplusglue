@@ -1,11 +1,20 @@
 """The Stanza service: dependency parses as LiGER structures (see stanza_service.py)."""
 import asyncio
 import contextlib
+import os
+import sys
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 import stanza_service
+
+try:
+    from service_info import health as health_answer, quiet_health_log  # the image: copied next to this file
+except ImportError:  # a checkout
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from Redis.service_info import health as health_answer, quiet_health_log
 
 
 class ParseRequest(BaseModel):
@@ -26,11 +35,16 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+# Parses come through LiGER; only the client's status page asks here directly, for /health.
+app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_methods=['GET'])
+quiet_health_log()
 
 
 @app.get('/health')
 def health():
-    return {'status': 'running'}
+    found = bool(stanza_service.installed_models())
+    return health_answer({'models': found},
+                         [] if found else ['No Stanza model is installed: run Stanza/setup_stanza.sh.'])
 
 
 @app.get('/models')

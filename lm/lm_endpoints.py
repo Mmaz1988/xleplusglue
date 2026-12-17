@@ -18,6 +18,7 @@ Model: LM_MODEL (default FacebookAI/roberta-large); LiGER: LIGER_URL (default :8
 import logging
 import math
 import os
+import sys
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException
@@ -42,10 +43,17 @@ from lm_models import (
     SpanEmbeddingOut,
 )
 
+try:
+    from service_info import health as health_answer, quiet_health_log  # the image: copied next to this file
+except ImportError:  # a checkout
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from Redis.service_info import health as health_answer, quiet_health_log
+
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 LOGGER = logging.getLogger("lm")
 
 app = FastAPI()
+quiet_health_log()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -79,7 +87,7 @@ def _unaligned_warnings(embeddings):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "defaultModel": span_embedder.DEFAULT_MODEL}
+    return {**health_answer(), "defaultModel": span_embedder.DEFAULT_MODEL}
 
 
 @app.post("/embed_spans", response_model=EmbedSpansResponse)

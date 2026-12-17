@@ -5,6 +5,7 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from Redis import grammar_store
 from Redis.grammar_paths import InvalidGrammarPath
@@ -12,6 +13,7 @@ from Redis.grammar_store import GrammarStoreConflict, InvalidStoreName, Snapshot
 from Redis.http_compression import add_compression
 from Redis.kv_store import store_client
 from Redis.liger_state import InvalidLigerName, load_liger_state, save_liger_state
+from Redis.service_info import health as health_answer, quiet_health_log
 from Redis.redis_store import (
     UnsupportedSchemaVersion,
     clear_chat_document,
@@ -47,6 +49,7 @@ from Redis.redis_store import (
 logger = logging.getLogger("redis_endpoints")
 
 app = FastAPI()
+quiet_health_log()
 
 # The store sweeps itself every so often (cleanup_regression_store): unnamed sessions no
 # browser holds open, and records left without a session. 0 turns it off.
@@ -114,6 +117,17 @@ app.add_middleware(
 @app.get("/")
 def root():
     return {"service": "redis-crud"}
+
+
+@app.get("/health")
+def health():
+    """503 when the database cannot be read, so that Docker's health check fails too."""
+    try:
+        store_client().check()
+    except Exception as exc:
+        return JSONResponse(status_code=503, content=health_answer(
+            {"database": False}, [f"The database cannot be read: {exc}."]))
+    return health_answer({"database": True})
 
 
 @app.get("/last_session/{session_key}")

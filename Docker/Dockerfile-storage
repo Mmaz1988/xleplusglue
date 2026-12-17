@@ -7,6 +7,8 @@ COPY Redis/requirements.txt /storage/
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY Redis /storage/Redis
+# When the code was built, for /health (Redis/service_info.py).
+RUN date -u "+%Y-%m-%d %H:%M UTC" > /storage/Redis/build.txt
 
 ENV STORAGE_DB_PATH=/data/xleplusglue.sqlite3
 VOLUME /data

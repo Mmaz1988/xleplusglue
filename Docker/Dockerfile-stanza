@@ -13,7 +13,9 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
     grep -v -E '^(torch|pytest|httpx)==' requirements.txt > /tmp/requirements-runtime.txt && \
     pip install --no-cache-dir -r /tmp/requirements-runtime.txt
 
-COPY Stanza/main.py Stanza/stanza_service.py /stanza/
+COPY Stanza/main.py Stanza/stanza_service.py Redis/service_info.py /stanza/
+# When the code was built, for /health (service_info.py).
+RUN date -u "+%Y-%m-%d %H:%M UTC" > /stanza/build.txt
 
 # The models are mounted (Stanza/models, filled by Stanza/setup_stanza.sh), not baked in.
 ENV STANZA_MODELS_DIR=/stanza/models

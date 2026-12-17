@@ -1,9 +1,13 @@
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 try:
-    from http_compression import add_compression  # the vampire image: copied next to this file
-except ImportError:
-    from Redis.http_compression import add_compression  # a checkout (tests)
+    # the vampire image: copied next to this file
+    from http_compression import add_compression
+    from service_info import health as health_answer, quiet_health_log
+except ImportError:  # a checkout (tests)
+    from Redis.http_compression import add_compression
+    from Redis.service_info import health as health_answer, quiet_health_log
+import shutil
 import time
 import logging
 from typing import Optional
@@ -11,6 +15,7 @@ from urllib import error as urllib_error
 
 from logging_config import configure_logging
 import vampire_runs
+from vampire_call import build_vampire_command
 from vampire_models import VampireRequest, VampireMultipleRequest, tptp_bundle_problem
 from vampire_redis_calls import (
     RedisApiError,
@@ -43,6 +48,7 @@ app.add_middleware(
 
 # The single logging configuration point for this process; see logging_config.
 configure_logging()
+quiet_health_log()
 logger = logging.getLogger(__name__)
 
 
@@ -68,6 +74,18 @@ def _reset_tptp_dir():
 @app.get("/")
 def root():
     return {"test": "Hello World"}
+
+
+@app.get("/health")
+def health():
+    """Whether the programs are there; neither is started."""
+    vampire = build_vampire_command("", [], 0)[0]
+    needs = {"vampire": shutil.which(vampire) is not None, "swipl": shutil.which("swipl") is not None}
+    return health_answer(needs, [
+        *([] if needs["vampire"] else [f"The Vampire program is not at {vampire}: no reasoning checks."]),
+        *([] if needs["swipl"] else ["SWI-Prolog (swipl) was not found: no checks for Prolog DRT grammars."]),
+    ])
+
 
 def _reject_bad_bundles(bundles):
     """400 before any work starts when a tptp_checks entry cannot be run as sent."""

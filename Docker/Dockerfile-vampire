@@ -56,10 +56,13 @@ COPY inference/vampire_endpoints.py /vampire/
 COPY inference/vampire_redis_calls.py /vampire/
 COPY inference/vampire_runs.py /vampire/
 COPY inference/logging_config.py /vampire/
-# gzip both ways; shared with the storage image (Redis/ is copied whole there).
-COPY Redis/http_compression.py /vampire/
+# gzip both ways, and /health; shared with the storage image (Redis/ is copied whole there).
+COPY Redis/http_compression.py Redis/service_info.py /vampire/
 
 # copy boxer files to vampire
 COPY BB-DRT/boxer /vampire/boxer
+
+# When the code was built, for /health (service_info.py).
+RUN date -u "+%Y-%m-%d %H:%M UTC" > /vampire/build.txt
 
 CMD ["uvicorn", "vampire_endpoints:app", "--host", "0.0.0.0", "--port", "8082"]
