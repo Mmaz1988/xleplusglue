@@ -1,0 +1,82 @@
+"""What to start: one Process per program, with the environment it gets. The counterpart of
+Docker/docker-compose.yaml; a variable a service gains belongs in both."""
+import os
+import shutil
+from dataclasses import dataclass, field
+
+HOST = "127.0.0.1"  # this machine only
+
+# Not those of Docker and IntelliJ (8080-8085), so that an installation runs beside them. Below the
+# ranges from which systems hand out ports by themselves.
+PORTS = {"liger": 18080, "gswb": 18081, "vampire": 18082, "storage": 18083}
+
+JAVA_MEMORY = "1536m"
+
+# Variables of the services that must not come from the shell the launcher was started in.
+OWN_VARIABLES = ("REDIS_API_URL", "GRAMMAR_STORE_URL", "LIGER_API_URL", "LIGER_URL", "STANZA_URL",
+                 "LIGER_GRAMMAR", "LIGER_NAME", "LOG_DIR", "JAVA_TOOL_OPTIONS", "PYTHONHOME")
+
+
+@dataclass
+class Process:
+    name: str
+    command: list
+    addresses: dict  # service -> where it answers /health
+    env: dict = field(default_factory=dict)
+
+
+def url(ports, service):
+    return f"http://{HOST}:{ports[service]}"
+
+
+def base_environment(programs, xle=None):
+    env = {name: value for name, value in os.environ.items() if name not in OWN_VARIABLES}
+    env["PATH"] = os.pathsep.join([*map(str, programs.path), env.get("PATH", "")])
+    env["PYTHONPATH"] = str(programs.python_path)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"  # the program folder may be read-only
+    env["PYTHONUNBUFFERED"] = "1"
+    if xle:
+        env["XLEPATH"] = str(xle)
+    return env
+
+
+def processes(programs, data, ports, xle=None, java_memory=JAVA_MEMORY):
+    """In groups: each group is started when the one before it answers."""
+    env = base_environment(programs, xle)
+
+    def python(name, module, **variables):
+        return Process(name, [programs.python, "-m", "uvicorn", module, "--host", HOST, "--port", str(ports[name]),
+                              # A running request, such as a long Vampire batch, does not hold up quitting.
+                              "--timeout-graceful-shutdown", "3"],
+                       {name: url(ports, name)}, {**env, **variables})
+
+    storage = python("storage", "Redis.redis_endpoints:app", STORAGE_DB_PATH=str(data / "xleplusglue.sqlite3"))
+    vampire = python("vampire", "inference.vampire_endpoints:app",
+                     REDIS_API_URL=url(ports, "storage"),
+                     # Relative to the data folder: the path goes into a Prolog term, unquoted.
+                     BOXER_PATH="gswb_resources/boxer",
+                     VAMPIRE_DIR=str(programs.vampire_dir))
+    java = Process("liger-gswb",
+                   [programs.java, f"-Xmx{java_memory}", "-jar", str(programs.jar), f"--server.address={HOST}"],
+                   {name: url(ports, name) for name in ("liger", "gswb")},
+                   {**env,
+                    "LIGER_PORT": str(ports["liger"]),
+                    "GSWB_PORT": str(ports["gswb"]),
+                    "LIGER_API_URL": url(ports, "liger"),
+                    "GRAMMAR_STORE_URL": url(ports, "storage"),
+                    "REDIS_API_URL": url(ports, "storage"),
+                    # Nothing answers there yet (Stanza is an optional download, to come); without this
+                    # LiGER would ask port 8085, which may be a development Stanza.
+                    "STANZA_URL": f"http://{HOST}:18085"})
+    return [[storage], [java, vampire]]
+
+
+def prepare_data_folder(programs, data):
+    """The services read these beside their working directory, the data folder. Replaced at every
+    start, so that they are the installed version's."""
+    data.mkdir(parents=True, exist_ok=True)
+    for source, target in ((programs.boxer / "boxer", data / "gswb_resources" / "boxer"),
+                           (programs.transfer, data / "liger_resources" / "xle_glue_transfer")):
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(source, target)
+    shutil.copyfile(programs.boxer / "lambdaDRT.pl", data / "gswb_resources" / "lambdaDRT.pl")

@@ -6,6 +6,8 @@
 #   uvicorn lm.lm_endpoints:app --port 8084                  needs the extra "lm"
 #   uvicorn ud.main:app --port 8085                          needs the extra "ud"
 #
+# Without Docker, `python -m launcher` starts and stops them, with LiGER and GSWB (launcher/).
+#
 # Direct requirements are pinned here, everything they bring along in constraints.txt:
 #   pip install -c constraints.txt ".[lm,ud]"
 [build-system]
@@ -29,7 +31,7 @@ ud = ["stanza==1.10.1", "torch==2.11.0"]
 test = ["httpx==0.28.1", "pytest==9.1.1"]
 
 [tool.setuptools]
-packages = ["Redis", "inference", "lm", "ud"]
+packages = ["Redis", "inference", "lm", "ud", "launcher"]
 
 [tool.setuptools.package-dir]
 # Not "Stanza": on a Mac or Windows disk that is the same folder as the library "stanza".
