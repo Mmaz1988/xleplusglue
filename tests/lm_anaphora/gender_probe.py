@@ -12,7 +12,7 @@ import re
 import torch
 from transformers import AutoModel, AutoModelForMaskedLM, AutoTokenizer
 
-import substitution_scorer
+from lm import substitution_scorer
 
 MODEL = "FacebookAI/roberta-large"
 tok = AutoTokenizer.from_pretrained(MODEL)
