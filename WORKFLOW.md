@@ -2,7 +2,7 @@
 
 This repository is the integration point for an XLE parser, LiGER, the Glue
 Semantics Workbench (GSWB), LFGxDRT/Boxer utilities, Vampire, a browser client,
-and Redis-backed session storage. The system is easiest to understand as a
+and a session store (SQLite). The system is easiest to understand as a
 pipeline of representations rather than as one application:
 
 ```text
@@ -52,8 +52,8 @@ Paths below are relative to this repository unless stated otherwise.
   parsing, graph/semantic inspection, inference, and session/regression views,
   while the backend services perform the actual processing.
 - `Docker/` contains the service definitions and Dockerfiles. The compose
-  stack starts LiGER on `8080`, GSWB on `8081`, Vampire on `8082`, Redis and
-  its API on `6379`/`8083`, and nginx/frontend on `80`.
+  stack starts LiGER on `8080`, GSWB on `8081`, Vampire on `8082`, the
+  storage API on `8083`, and nginx/frontend on `80`.
 
 ## Main Parsing Pipeline
 
@@ -168,16 +168,17 @@ particularly important for combining a syntax graph with a DRS-derived or
 pragmatic graph. The frontend's graph inspector and semantic views expose
 these intermediate and final structures.
 
-## Redis and Sessions
+## Storage and Sessions
 
-Redis is shared state, not a semantic processing stage. It allows the
+The storage service is shared state, not a semantic processing stage. It allows the
 frontend and inference service to preserve the current analysis, Vampire
 progress, cancellation state, and regression sessions across requests.
 
-- Compose service: `Docker/docker-compose.yaml`, service `redis`.
-- Persistent host data: `redis-data/` (do not delete unless a clean session
-  store is intended).
-- Vampire access: `REDIS_API_URL=http://redis:8083` inside the compose network.
+- Compose service: `Docker/docker-compose.yaml`, service `storage`:
+  the API in `Redis/` (the name is historical) over one SQLite file.
+- Persistent data: the Docker volume `storage-data` (do not delete unless a clean
+  session store is intended).
+- Vampire access: `REDIS_API_URL=http://storage:8083` inside the compose network.
 - API helpers: `inference/vampire_redis_calls.py`.
 - Session/progress endpoints are implemented in
   `inference/vampire_endpoints.py`.

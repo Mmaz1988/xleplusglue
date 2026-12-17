@@ -4,7 +4,7 @@ from urllib import error, parse, request
 
 
 def _crud_base_url():
-    return os.getenv("REDIS_API_URL", "http://redis:8083")
+    return os.getenv("REDIS_API_URL", "http://storage:8083")
 
 
 class RedisApiError(Exception):

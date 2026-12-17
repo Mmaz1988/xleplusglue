@@ -56,7 +56,7 @@ COPY inference/vampire_endpoints.py /vampire/
 COPY inference/vampire_redis_calls.py /vampire/
 COPY inference/vampire_runs.py /vampire/
 COPY inference/logging_config.py /vampire/
-# gzip both ways; shared with the redis image (Redis/ is copied whole there).
+# gzip both ways; shared with the storage image (Redis/ is copied whole there).
 COPY Redis/http_compression.py /vampire/
 
 # copy boxer files to vampire
