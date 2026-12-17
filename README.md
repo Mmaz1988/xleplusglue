@@ -40,16 +40,11 @@ This repository contains:
 
 ## Installation -- XLE+Glue_web
 
-In the folder ./liger_resources create a file named xle_paths.txt with the following contents:
-
-```
-XLE="/bin/xle"
-grammar="/grammars/glue-basic-drt-tense.lfg.glue"
-OS="LINUX"
-```
-Here, you also need to specify the grammar you intend to use before building the system. The grammar should be stored within the grammars folder in the repository. All grammars in the grammars folder are available once the application has been started. However, to upload new grammars, the system must be restarted. 
-
 For the system to work properly, you need access to the XLE binaries for Linux. These need to be stored in a folder called _xle_ in the root directory of this repository. The Dockerfile-liger specifies where to copy the XLE binaries from if you want to store them elsewhere.
+
+Grammars are loaded from the grammar store. Upload a grammar folder in the _Grammar explorer_, or fill the store with the grammars of this repository (`python3 tools/grammar_sync.py sync`, while the system runs). No restart is needed, and LiGER loads its last grammar again when it starts.
+
+When LiGER runs outside Docker, it looks for XLE in the folder named by the environment variable `XLEPATH`, then in `/Applications/xle`, `/xle`, `/opt/xle` and `/usr/local/xle`, and last on the `PATH`.
 
 ## Running the system 
 
@@ -59,6 +54,10 @@ The system can be started from the command line by navigating to the _./Docker_ 
 docker compose up --build
 ```
 This will start the system and provide access to the browser-based user interface. It is hosted on _http://localhost:80_ 
+The _Services_ page there shows which services run, in which version, and whether XLE works.
+
+The browser finds the services through `config.json` beside `index.html` (in `frontend/xleplusglue-client/`). Change it when they are not on this machine or not on their usual ports: an address is a URL or a path that your web server forwards, e.g. `/api/liger`.
+
 The system has been tested with Firefox and Chrome. 
 
 Sessions, documents and the grammar store are kept by the `storage` service in one SQLite file on the Docker volume `storage-data`, so session state survives container rebuilds. `docker compose down -v` deletes that volume, and with it all sessions and stored grammars.

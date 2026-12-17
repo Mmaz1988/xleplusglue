@@ -1,0 +1,10 @@
+{
+  "services": {
+    "liger": "http://localhost:8080",
+    "gswb": "http://localhost:8081",
+    "vampire": "http://localhost:8082",
+    "storage": "http://localhost:8083",
+    "lm": "http://localhost:8084",
+    "stanza": "http://localhost:8085"
+  }
+}

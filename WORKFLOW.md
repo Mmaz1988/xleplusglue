@@ -37,8 +37,7 @@ Paths below are relative to this repository unless stated otherwise.
   graph processing, `semantics/` for meaning-constructor generation, and
   `webservice/rest/` for service DTOs and graph operations.
 - `liger_resources/` contains resources used by the bundled LiGER service,
-  including `xle_paths.txt`, rewrite rules, dictionaries, and Boxer/DRT
-  support files.
+  including rewrite rules, dictionaries, and Boxer/DRT support files.
 - `../GlueSemWorkbench_v2/` is the Java GSWB implementation. Its `prover/`
   and `glueSemantics/` packages parse Glue formulas and perform linear-logic
   deduction and semantic composition. The runtime image uses `jars/gswb.jar`.
@@ -186,8 +185,12 @@ progress, cancellation state, and regression sessions across requests.
 ## Operational Notes
 
 - Start the complete stack from `Docker/` with `docker compose up --build`.
-- XLE binaries, grammar paths, and runtime flags must be available before the
-  LiGER image is built; see `liger_resources/xle_paths.txt` and `xlerc`.
+- The XLE binaries (root `xle/` directory) must be there before the LiGER image is
+  built. Outside Docker, LiGER finds XLE through `XLEPATH`, the usual folders or the
+  `PATH`. Its loaded grammar is kept by the storage service, under `LIGER_NAME`.
+- `app/` starts LiGER and GSWB in one program, for the installers; Docker runs them
+  separately. `app/build.sh --jars` builds it and `jars/liger.jar` and `jars/gswb.jar`
+  from the sibling repos' committed state.
 - Follow one sample sentence through the intermediate files when debugging:
   XLE f-structure, LiGER output, GSWB output, DRS/Prolog, and finally TPTP or
   LiGER graph output.
