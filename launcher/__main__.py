@@ -36,11 +36,14 @@ def main():
     parser.add_argument("--data", type=Path, default=DATA,
                         help=f"folder for the database, logs and settings (default: {DATA})")
     parser.add_argument("--xle", help="XLE's folder, the one with bin/xle (default: the xle a terminal finds)")
+    parser.add_argument("--client", type=Path, help="another build of the client, for development")
     parser.add_argument("--no-browser", action="store_true", help="only print the client's address")
     arguments = parser.parse_args()
     data = arguments.data.expanduser().resolve()
 
     installed = programs.from_checkout()
+    if arguments.client:
+        installed.client = arguments.client.expanduser().resolve()
     path = complete_path(os.environ.get("PATH", ""))
     if problems := installed.missing(path):
         sys.exit("\n".join(problems))

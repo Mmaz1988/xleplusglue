@@ -120,7 +120,7 @@ class ShellPathTest(DataFolderTest):
         self.assertEqual("", shell_path("/no/such/shell"))
 
     def test_only_asked_when_xle_is_not_found(self):
-        self.assertEqual("/bin:/usr/bin:/my xle", complete_path("/bin:/usr/bin", lambda: "/my xle:/bin"))
+        self.assertEqual("/my xle:/bin:/usr/bin", complete_path("/bin:/usr/bin", lambda: "/my xle:/bin"))
         self.assertEqual("/bin", complete_path("/bin", lambda: ""))
         self.program("xle", "")
         path = os.pathsep.join(["/bin", str(self.data)])

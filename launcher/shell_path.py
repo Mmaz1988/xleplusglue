@@ -26,9 +26,9 @@ def shell_path(shell=None):
 
 
 def complete_path(path, ask=shell_path):
-    """`path`, with the folders only the shell knows added at its end. Not asked when `xle` is found."""
+    """The shell's PATH and then what else is in `path`, so that programs are found as in a terminal. `path`
+    as it is when `xle` is on it, as in one."""
     if os.name == "nt" or shutil.which("xle", path=path):
         return path
-    folders = path.split(os.pathsep) if path else []
-    folders += [folder for folder in ask().split(os.pathsep) if folder and folder not in folders]
-    return os.pathsep.join(folders)
+    folders = [folder for folder in (ask() + os.pathsep + path).split(os.pathsep) if folder]
+    return os.pathsep.join(dict.fromkeys(folders))
