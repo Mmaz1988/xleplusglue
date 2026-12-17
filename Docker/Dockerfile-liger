@@ -1,5 +1,14 @@
-# The JAR is built outside the image, so only a runtime is needed here.
-FROM eclipse-temurin:17.0.9_9-jre
+# The JAR is built outside the image, so only a runtime is needed here. Java on Debian, as the
+# temurin image's documentation describes: so that SWI-Prolog is the same version in every image.
+ARG JAVA_VERSION=17.0.21.1_2
+FROM eclipse-temurin:${JAVA_VERSION}-jre AS java
+
+FROM debian:trixie-slim
+COPY --from=java /opt/java/openjdk /opt/java/openjdk
+ENV JAVA_HOME=/opt/java/openjdk
+ENV PATH=/opt/java/openjdk/bin:$PATH
+# Java 17 reads files in the locale's encoding; without this, Debian's is ASCII.
+ENV LANG=C.UTF-8
 
 EXPOSE 8080
 
@@ -13,6 +22,8 @@ RUN apt-get update && \
         swi-prolog && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+ARG SWIPL_VERSION=9.2.9
+RUN swipl --version | grep -F " ${SWIPL_VERSION} "
 
 # set jemalloc as default malloc in env variable
 ENV LD_PRELOAD=libjemalloc.so.2

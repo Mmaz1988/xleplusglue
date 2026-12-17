@@ -1,7 +1,7 @@
 """Lets a script-style test module (plain test_* functions, run with `python3 <file>`) be run
 by unittest too, so every Vampire test runs one way:
 
-    cd inference && python3 -m unittest discover -s tests      (in the vampire image: from /vampire)
+    python3 -m unittest discover -s inference/tests -t .      (from the repo root, or /vampire in the image)
 """
 import unittest
 

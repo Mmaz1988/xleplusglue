@@ -1,23 +1,28 @@
 # Stanza dependency parsing for LiGER (Stanza/main.py). Optional: compose starts it only with
 # the `ud` profile; without it the client's UD toggle stays disabled and LFG works as before.
-FROM python:3.11-slim
+ARG PYTHON_VERSION=3.13.18
+FROM python:${PYTHON_VERSION}-slim-trixie
 
 EXPOSE 8085
 
 WORKDIR /stanza
 
-# CPU-only torch, as in Dockerfile-lm.
-COPY Stanza/requirements.txt /stanza/requirements.txt
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-      "torch==$(sed -n 's/^torch==//p' requirements.txt)" && \
-    grep -v -E '^(torch|pytest|httpx)==' requirements.txt > /tmp/requirements-runtime.txt && \
-    pip install --no-cache-dir -r /tmp/requirements-runtime.txt
+# CPU-only torch. On linux/amd64 the default PyPI wheel pulls the CUDA stack (several GB);
+# the CPU index serves the same version without it (`==` matches its `+cpu` local version).
+COPY pyproject.toml constraints.txt ./
+RUN python -c 'import tomllib; p = tomllib.load(open("pyproject.toml", "rb"))["project"]; print(*p["dependencies"]+p["optional-dependencies"]["ud"], sep="\n")' \
+      > /tmp/requirements.txt && \
+    pip install --no-cache-dir -c constraints.txt --index-url https://download.pytorch.org/whl/cpu \
+      "$(grep ^torch== /tmp/requirements.txt)" && \
+    pip install --no-cache-dir -c constraints.txt -r /tmp/requirements.txt
 
-COPY Stanza/main.py Stanza/stanza_service.py Redis/service_info.py /stanza/
-# When the code was built, for /health (service_info.py).
-RUN date -u "+%Y-%m-%d %H:%M UTC" > /stanza/build.txt
+# As the package `ud` (pyproject.toml).
+COPY Stanza/*.py ud/
+COPY Redis/*.py Redis/
+# When the code was built, for /health (Redis/service_info.py).
+RUN date -u "+%Y-%m-%d %H:%M UTC" > Redis/build.txt
 
 # The models are mounted (Stanza/models, filled by Stanza/setup_stanza.sh), not baked in.
 ENV STANZA_MODELS_DIR=/stanza/models
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8085"]
+CMD ["uvicorn", "ud.main:app", "--host", "0.0.0.0", "--port", "8085"]

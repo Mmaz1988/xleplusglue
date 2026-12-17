@@ -7,12 +7,12 @@ import tempfile
 import unittest
 
 from Redis.kv_store import KeyValueStore
-from Redis.service_info import health, quiet_health_log
+from Redis.service_info import health, quiet_health_log, version
 
 
 class ServiceInfoTest(unittest.TestCase):
     def test_the_answer_says_what_is_missing(self):
-        self.assertEqual({"status": "ok", "version": "development", "needs": {}, "message": None}, health())
+        self.assertEqual({"status": "ok", "version": version(), "needs": {}, "message": None}, health())
         answer = health({"vampire": True, "swipl": False}, ["No Prolog."])
         self.assertEqual(("incomplete", "No Prolog."), (answer["status"], answer["message"]))
 

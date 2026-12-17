@@ -19,7 +19,7 @@ tmp/
 redis-data/
 
 # Local model/toolkit downloads -- ~1.1 GB combined, needed by nothing in any image. The stanza
-# image copies only its service modules and requirements; its models are mounted.
+# image copies only its service modules; its models are mounted.
 Stanza/venv/
 Stanza/models/
 Stanza/tests/

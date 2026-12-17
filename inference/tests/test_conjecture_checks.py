@@ -10,8 +10,8 @@ a model like Satisfiable. An inconsistent reading's informativity is not compute
 
 Most tests need no Vampire binary. VampireTest runs the checks for real and needs the vampire
 image (bin/vampire under the working directory); run there, from /vampire:
-    python3 -m unittest discover -s /path/to/inference/tests -p 'test_conjecture_checks.py'
-or from inference/ on the host for the rest:  python3 -m unittest tests.test_conjecture_checks
+    python3 -m unittest inference.tests.test_conjecture_checks
+or from the repo root on the host for the rest.
 """
 import importlib.util
 import os
@@ -20,9 +20,9 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # the repo root
 
-from vampire_call import (CHECK_ROLES, DiscourseVerdict, discourse_checks, generate_svg_glyph,
+from inference.vampire_call import (CHECK_ROLES, DiscourseVerdict, discourse_checks, generate_svg_glyph,
                           generate_tptp_files, informativity_needed, input_error)
 
 CHECK_NAMES = ["info_pos_check", "info_neg_check", "cons_pos_check", "cons_neg_check"]
@@ -77,7 +77,7 @@ class CheckRolesTest(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("fastapi"), "run_vampire needs the service deps")
     def test_lfgxdrt_writer_uses_the_roles(self):
-        from run_vampire import generate_translated_check_files
+        from inference.run_vampire import generate_translated_check_files
         checks = {name: {"tptp": "p(a)"} for name in CHECK_NAMES}
         with tempfile.TemporaryDirectory() as folder:
             generate_translated_check_files(checks, output_folder=folder, context_tptp="q(a)")
@@ -124,13 +124,13 @@ class VerdictTest(unittest.TestCase):
                          DiscourseVerdict(True, True, True, "assumed", "assumed"))
 
     def test_a_model_and_a_refutation_of_one_clause_set_is_a_logged_conflict(self):
-        with self.assertLogs("vampire_call", level="WARNING") as logs:
+        with self.assertLogs("inference.vampire_call", level="WARNING") as logs:
             verdict = self.verdict(cons_pos=MODEL, cons_neg=THEOREM, info_pos=MODEL, info_neg=THEOREM)
         self.assertEqual(verdict, DiscourseVerdict(True, None, False, "conflict", "conflict"))
         self.assertEqual(sum("disagree" in line for line in logs.output), 2)
 
     def test_a_contradictory_context_is_its_own_evidence(self):
-        with self.assertLogs("vampire_call", level="WARNING") as logs:
+        with self.assertLogs("inference.vampire_call", level="WARNING") as logs:
             verdict = self.verdict(cons_pos=UNSAT, cons_neg=CONTRADICTORY)
         self.assertEqual(verdict, DiscourseVerdict(False, None, False, "contradictory_context", "skipped"))
         self.assertTrue(any("inconsistent on their own" in line for line in logs.output))
@@ -145,7 +145,7 @@ class VerdictTest(unittest.TestCase):
     def test_an_unexpected_status_is_logged(self):
         data = results(cons_pos=MODEL, cons_neg=COUNTER_MODEL, info_pos=MODEL, info_neg=COUNTER_MODEL)
         data[0]["SZS Status"] = "BogusStatus"
-        with self.assertLogs("vampire_call", level="WARNING") as logs:
+        with self.assertLogs("inference.vampire_call", level="WARNING") as logs:
             discourse_checks(data)
         self.assertTrue(any("BogusStatus" in line for line in logs.output))
 
@@ -271,7 +271,7 @@ class VampireTest(unittest.TestCase):
     ]
 
     def test_an_unreadable_problem_is_an_input_error(self):
-        import run_vampire
+        from inference import run_vampire
         with tempfile.TemporaryDirectory() as folder:
             _, data = run_vampire.run_vampire_batch("fast(pc-6082)", "fast(pc-6082)", "", "fof",
                                                     run_vampire.CASC, 5, os.path.join(folder, "run"))
@@ -281,7 +281,7 @@ class VampireTest(unittest.TestCase):
         self.assertEqual((verdict.consistent, verdict.informative), (None, None))
 
     def test_examples(self):
-        import run_vampire
+        from inference import run_vampire
         for mode in (run_vampire.FMB, run_vampire.CASC):
             for context, hypothesis, consistent, informative, label in self.CASES:
                 with tempfile.TemporaryDirectory() as folder:

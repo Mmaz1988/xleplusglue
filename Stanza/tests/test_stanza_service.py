@@ -5,9 +5,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import main  # noqa: E402
-import stanza_service  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from Stanza import main, stanza_service  # noqa: E402
 
 client = TestClient(main.app)
 pytestmark = pytest.mark.skipif(not any(m['id'] == 'en' for m in stanza_service.installed_models()),

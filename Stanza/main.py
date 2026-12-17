@@ -1,20 +1,17 @@
-"""The Stanza service: dependency parses as LiGER structures (see stanza_service.py)."""
+"""The Stanza service: dependency parses as LiGER structures (see stanza_service.py).
+
+Installed, this folder is the package `ud` (pyproject.toml): on a Mac or Windows disk `Stanza`
+would be the same folder as the library `stanza`. In a checkout: uvicorn Stanza.main:app."""
 import asyncio
 import contextlib
-import os
-import sys
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-import stanza_service
+from Redis.service_info import health as health_answer, quiet_health_log
 
-try:
-    from service_info import health as health_answer, quiet_health_log  # the image: copied next to this file
-except ImportError:  # a checkout
-    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from Redis.service_info import health as health_answer, quiet_health_log
+from . import stanza_service
 
 
 class ParseRequest(BaseModel):

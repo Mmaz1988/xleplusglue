@@ -11,24 +11,23 @@
               normalized_score); the raw value is reported beside it. Several rankers are
               fused by an averager within each reading (anaphora_ranker.fuse_branches).
 
-Run from this directory:  venv/bin/uvicorn lm_endpoints:app --port 8084
+Run from the repo root:  lm/venv/bin/uvicorn lm.lm_endpoints:app --port 8084
 Model: LM_MODEL (default FacebookAI/roberta-large); LiGER: LIGER_URL (default :8080).
 """
 
 import logging
 import math
 import os
-import sys
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-import anaphora_ranker
-import liger_client
-import span_embedder
-import substitution_scorer
-from lm_models import (
+from lm import anaphora_ranker
+from lm import liger_client
+from lm import span_embedder
+from lm import substitution_scorer
+from lm.lm_models import (
     AnaphoraRanking,
     ConditionOut,
     EmbedDrsRequest,
@@ -43,11 +42,7 @@ from lm_models import (
     SpanEmbeddingOut,
 )
 
-try:
-    from service_info import health as health_answer, quiet_health_log  # the image: copied next to this file
-except ImportError:  # a checkout
-    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from Redis.service_info import health as health_answer, quiet_health_log
+from Redis.service_info import health as health_answer, quiet_health_log
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 LOGGER = logging.getLogger("lm")

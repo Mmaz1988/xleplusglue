@@ -2,8 +2,8 @@ import math
 import pytest
 from fastapi.testclient import TestClient
 
-import liger_client
-import lm_endpoints
+from lm import liger_client
+from lm import lm_endpoints
 
 TEXT = "Der Mann von der Bank saß auf der Bank"
 

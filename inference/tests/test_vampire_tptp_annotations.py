@@ -20,12 +20,10 @@ import shutil
 import sys
 import tempfile
 
-_INFERENCE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.dirname(_INFERENCE))  # the repo root, for Redis.http_compression in a checkout
-sys.path.insert(0, _INFERENCE)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # the repo root
 
-import run_vampire  # noqa: E402
-import vampire_call  # noqa: E402
+from inference import run_vampire  # noqa: E402
+from inference import vampire_call  # noqa: E402
 
 CHECK_NAMES = ("info_pos_check", "info_neg_check", "cons_pos_check", "cons_neg_check")
 
@@ -207,7 +205,7 @@ def main():
         test()
     print(f"\n{len(tests)} test(s) passed.")
 
-from script_tests import as_test_case  # noqa: E402
+from inference.tests.script_tests import as_test_case  # noqa: E402
 
 ScriptTests = as_test_case(globals())
 

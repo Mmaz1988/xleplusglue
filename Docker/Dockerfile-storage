@@ -1,14 +1,18 @@
 # The storage API (:8083) with its SQLite file on the /data volume.
-FROM python:3.9-slim
+ARG PYTHON_VERSION=3.13.18
+FROM python:${PYTHON_VERSION}-slim-trixie
 
 WORKDIR /storage
 
-COPY Redis/requirements.txt /storage/
-RUN pip install --no-cache-dir -r requirements.txt
+# The libraries before the code: a code change then rebuilds only the layers below.
+COPY pyproject.toml constraints.txt ./
+RUN python -c 'import tomllib; p = tomllib.load(open("pyproject.toml", "rb"))["project"]; print(*p["dependencies"], sep="\n")' \
+      > /tmp/requirements.txt && \
+    pip install --no-cache-dir -c constraints.txt -r /tmp/requirements.txt
 
-COPY Redis /storage/Redis
+COPY Redis/*.py Redis/
 # When the code was built, for /health (Redis/service_info.py).
-RUN date -u "+%Y-%m-%d %H:%M UTC" > /storage/Redis/build.txt
+RUN date -u "+%Y-%m-%d %H:%M UTC" > Redis/build.txt
 
 ENV STORAGE_DB_PATH=/data/xleplusglue.sqlite3
 VOLUME /data

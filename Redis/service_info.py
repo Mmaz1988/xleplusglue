@@ -6,7 +6,7 @@
     needs    {name: whether it was found}
     message  what is missing and what to do about it, or null
 
-Shared by every image: the Dockerfiles copy this file beside each service's own code.
+Shared by every service: each image holds Redis/ beside its own code.
 """
 import logging
 import os

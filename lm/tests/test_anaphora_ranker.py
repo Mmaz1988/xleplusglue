@@ -1,6 +1,6 @@
 import pytest
 
-from anaphora_ranker import RECENCY, competition_ranks, fuse_branches, rank_branches, recency_ranks, referent_kind
+from lm.anaphora_ranker import RECENCY, competition_ranks, fuse_branches, rank_branches, recency_ranks, referent_kind
 
 # "a man saw a dog . he barked": x1 man [0,5), x2 dog [10,15), x4 he [18,20)
 PROVENANCE = {

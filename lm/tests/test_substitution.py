@@ -1,4 +1,4 @@
-from substitution_scorer import (antecedent_phrase, head_word, pronoun_frames, pronoun_slot, scoring_intervals,
+from lm.substitution_scorer import (antecedent_phrase, head_word, pronoun_frames, pronoun_slot, scoring_intervals,
                                  sentence_bounds, slot_text, substitution_text)
 
 

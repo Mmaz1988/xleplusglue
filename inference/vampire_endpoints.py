@@ -1,23 +1,18 @@
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-try:
-    # the vampire image: copied next to this file
-    from http_compression import add_compression
-    from service_info import health as health_answer, quiet_health_log
-except ImportError:  # a checkout (tests)
-    from Redis.http_compression import add_compression
-    from Redis.service_info import health as health_answer, quiet_health_log
+from Redis.http_compression import add_compression
+from Redis.service_info import health as health_answer, quiet_health_log
 import shutil
 import time
 import logging
 from typing import Optional
 from urllib import error as urllib_error
 
-from logging_config import configure_logging
-import vampire_runs
-from vampire_call import build_vampire_command
-from vampire_models import VampireRequest, VampireMultipleRequest, tptp_bundle_problem
-from vampire_redis_calls import (
+from inference.logging_config import configure_logging
+from inference import vampire_runs
+from inference.vampire_call import VAMPIRE_DIR, build_vampire_command
+from inference.vampire_models import VampireRequest, VampireMultipleRequest, tptp_bundle_problem
+from inference.vampire_redis_calls import (
     RedisApiError,
     clear_last_session,
     clear_vampire_progress,
@@ -64,7 +59,7 @@ def _reset_tptp_dir():
     unconditionally cleared TPTP_BASE_DIR here, which was harmless under the old per-call-UUID
     layout but silently destroyed already-completed turns the next time the container
     restarted -- see docs/PIPELINE_STATUS.md."""
-    from run_vampire import KEEP_TPTP_FILES, TPTP_BASE_DIR, ensure_tptp_base_dir
+    from inference.run_vampire import KEEP_TPTP_FILES, TPTP_BASE_DIR, ensure_tptp_base_dir
 
     ensure_tptp_base_dir()
     if KEEP_TPTP_FILES:
@@ -79,7 +74,7 @@ def root():
 @app.get("/health")
 def health():
     """Whether the programs are there; neither is started."""
-    vampire = build_vampire_command("", [], 0)[0]
+    vampire = build_vampire_command("", [], 0, VAMPIRE_DIR)[0]
     needs = {"vampire": shutil.which(vampire) is not None, "swipl": shutil.which("swipl") is not None}
     return health_answer(needs, [
         *([] if needs["vampire"] else [f"The Vampire program is not at {vampire}: no reasoning checks."]),
@@ -102,7 +97,7 @@ def process_vampire_request_single(request: VampireRequest):
     """
     _reject_bad_bundles(request.tptp_checks)
     try:
-        from run_vampire import single_vampire_request
+        from inference.run_vampire import single_vampire_request
 
         return single_vampire_request(request)
 
@@ -126,7 +121,7 @@ def process_vampire_request_multiple(request: VampireMultipleRequest):
         # run_vampire logs the request summary; this is only the arrival marker.
         logger.debug("Received multiple request: items=%d", len(request.nli_items))
 
-        from run_vampire import multiple_vampire_request
+        from inference.run_vampire import multiple_vampire_request
 
         return multiple_vampire_request(request)
 

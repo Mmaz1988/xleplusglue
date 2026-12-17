@@ -2,7 +2,7 @@
 the Vampire request that uses them, not at parse time. Needs swipl and the Boxer sources
 (BOXER_PATH; in the vampire image both are present).
 
-Run from inference/:  BOXER_PATH=../BB-DRT/boxer python3 -m unittest tests.test_grammar_axioms
+Run from the repo root:  BOXER_PATH=BB-DRT/boxer python3 -m unittest inference.tests.test_grammar_axioms
 """
 import os
 import shutil
@@ -10,9 +10,9 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # the repo root
 
-from vampire_call import (GrammarAxiomError, grammar_axiom_lines, grammar_type_lines, quote_hyphenated_atoms,
+from inference.vampire_call import (GrammarAxiomError, grammar_axiom_lines, grammar_type_lines, quote_hyphenated_atoms,
                           translate_prolog_axioms)
 
 DEGREE = "all(X, all(Y, all(D:d, imp(and(arg1(X, Y), fast(X, D)), fast(Y, D)))))"

@@ -7,8 +7,8 @@ name, so basic-short n10 ("Butch is crazy.") was judged against n9's "All boxers
 (2026-11-07). No Vampire binary is needed: massacer is replaced by a fake that reports what
 it ran.
 
-Needs fastapi (run_vampire's imports), so run it where the service runs, from inference/:
-    python3 -m unittest tests.test_casc_retry
+Needs fastapi (run_vampire's imports), so run it where the service runs, from the repo root (/vampire in the image):
+    python3 -m unittest inference.tests.test_casc_retry
 """
 import os
 import shutil
@@ -17,10 +17,10 @@ import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # the repo root
 
-import run_vampire
-from vampire_call import DiscourseVerdict
+from inference import run_vampire
+from inference.vampire_call import DiscourseVerdict
 
 
 def decided(filename):

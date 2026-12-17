@@ -1,7 +1,7 @@
 import pytest
 
-import span_embedder
-from span_embedder import SpanEmbeddingError, aligned_subwords, overlaps
+from lm import span_embedder
+from lm.span_embedder import SpanEmbeddingError, aligned_subwords, overlaps
 
 
 def test_overlap_is_half_open():

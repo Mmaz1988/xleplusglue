@@ -10,8 +10,7 @@ Responses: Starlette's GZipMiddleware, for clients that send Accept-Encoding: gz
 do; the services' own urllib calls to each other do not, so those stay plain). Requests: a
 body sent with Content-Encoding: gzip is decompressed before the endpoint reads it.
 
-Used by both images: Redis/ is copied whole into the redis image, and this file alone into
-the vampire image (Docker/Dockerfile-vampire), so it imports nothing of either.
+Used by the storage API and the Vampire service.
 """
 import gzip
 import zlib

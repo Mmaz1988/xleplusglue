@@ -1,0 +1,36 @@
+# The Python services as one package, for the images (Docker/) and the installers
+# (docs/plans/INSTALLER_PLAN.md, Stage 6). Each service stays a process of its own:
+#
+#   uvicorn Redis.redis_endpoints:app --port 8083            storage API
+#   uvicorn inference.vampire_endpoints:app --port 8082      Vampire service
+#   uvicorn lm.lm_endpoints:app --port 8084                  needs the extra "lm"
+#   uvicorn ud.main:app --port 8085                          needs the extra "ud"
+#
+# Direct requirements are pinned here, everything they bring along in constraints.txt:
+#   pip install -c constraints.txt ".[lm,ud]"
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xleplusglue-services"
+version = "0.1.0"
+description = "Storage, Vampire, language model and Stanza services of XLE+Glue"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.141.1",
+    "pydantic==2.13.5",
+    "uvicorn[standard]==0.53.0",
+]
+
+[project.optional-dependencies]
+lm = ["sentencepiece==0.2.2", "torch==2.11.0", "transformers==5.17.0"]
+ud = ["stanza==1.10.1", "torch==2.11.0"]
+test = ["httpx==0.28.1", "pytest==9.1.1"]
+
+[tool.setuptools]
+packages = ["Redis", "inference", "lm", "ud"]
+
+[tool.setuptools.package-dir]
+# Not "Stanza": on a Mac or Windows disk that is the same folder as the library "stanza".
+ud = "Stanza"

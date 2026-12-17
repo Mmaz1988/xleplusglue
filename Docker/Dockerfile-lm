@@ -1,7 +1,8 @@
 # Contextual embeddings and PCDRS anaphora ranking (lm/lm_endpoints.py). A service of its own
-# rather than part of the vampire image: it needs a newer Python and torch, and the client
-# treats it as optional -- every flow works while it is down.
-FROM python:3.11-slim
+# rather than part of the vampire image: it needs torch, and the client treats it as optional --
+# every flow works while it is down.
+ARG PYTHON_VERSION=3.13.18
+FROM python:${PYTHON_VERSION}-slim-trixie
 
 EXPOSE 8084
 
@@ -9,20 +10,21 @@ WORKDIR /lm
 
 # CPU-only torch. On linux/amd64 the default PyPI wheel pulls the CUDA stack (several GB);
 # the CPU index serves the same version without it (`==` matches its `+cpu` local version).
-COPY lm/requirements.txt /lm/requirements.txt
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-      "torch==$(sed -n 's/^torch==//p' requirements.txt)" && \
-    grep -v -E '^(torch|pytest)==' requirements.txt > /tmp/requirements-runtime.txt && \
-    pip install --no-cache-dir -r /tmp/requirements-runtime.txt && \
+COPY pyproject.toml constraints.txt ./
+RUN python -c 'import tomllib; p = tomllib.load(open("pyproject.toml", "rb"))["project"]; print(*p["dependencies"]+p["optional-dependencies"]["lm"], sep="\n")' \
+      > /tmp/requirements.txt && \
+    pip install --no-cache-dir -c constraints.txt --index-url https://download.pytorch.org/whl/cpu \
+      "$(grep ^torch== /tmp/requirements.txt)" && \
+    pip install --no-cache-dir -c constraints.txt -r /tmp/requirements.txt && \
     python -c "import torch, transformers; print('torch', torch.__version__, 'transformers', transformers.__version__)"
 
-# Every service module (lm/tests and lm/venv are not copied).
-COPY lm/*.py Redis/service_info.py /lm/
-# When the code was built, for /health (service_info.py).
-RUN date -u "+%Y-%m-%d %H:%M UTC" > /lm/build.txt
+COPY lm/*.py lm/
+COPY Redis/*.py Redis/
+# When the code was built, for /health (Redis/service_info.py).
+RUN date -u "+%Y-%m-%d %H:%M UTC" > Redis/build.txt
 
 # Models are downloaded on first use into HF_HOME, which docker-compose mounts as a named
 # volume so a download survives rebuilds and container restarts.
 ENV HF_HOME=/models
 
-CMD ["uvicorn", "lm_endpoints:app", "--host", "0.0.0.0", "--port", "8084"]
+CMD ["uvicorn", "lm.lm_endpoints:app", "--host", "0.0.0.0", "--port", "8084"]

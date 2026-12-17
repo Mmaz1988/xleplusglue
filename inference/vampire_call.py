@@ -8,7 +8,7 @@ import traceback
 from collections import namedtuple
 from html import escape
 
-import vampire_runs
+from inference import vampire_runs
 
 # Level and handlers are configured once in logging_config, from the entrypoint.
 logger = logging.getLogger(__name__)
@@ -45,6 +45,8 @@ INFORMATIVITY_CHECKS = ("info_pos_check", "info_neg_check")
 
 
 BOXER = os.getenv("BOXER_PATH", "boxer")
+# The folder with the `vampire` program.
+VAMPIRE_DIR = os.getenv("VAMPIRE_DIR", "bin")
 
 
 class GrammarAxiomError(ValueError):
@@ -213,7 +215,7 @@ def comment_line(value):
     return " ".join(str(value).split())
 
 
-def build_vampire_command(file_path, mode, timeout, vampire_path="bin"):
+def build_vampire_command(file_path, mode, timeout, vampire_path=VAMPIRE_DIR):
     """The exact argv Vampire is invoked with -- one definition, so the command recorded in
     the .p file summary cannot drift from the command that was actually run."""
     return [str(os.path.join(vampire_path, "vampire")), str(file_path), "-t", str(timeout)] + list(mode)
@@ -355,7 +357,7 @@ def input_error(stdout, stderr=""):
     return match.group(1).strip() if match else None
 
 
-def bloodsuck(file_path, mode=["-sa", "fmb"], timeout=15,vampire_path="bin"):
+def bloodsuck(file_path, mode=["-sa", "fmb"], timeout=15,vampire_path=VAMPIRE_DIR):
     """
     Runs Vampire theorem prover on a single .p file and extracts relevant information.
 
@@ -459,7 +461,7 @@ def bloodsuck(file_path, mode=["-sa", "fmb"], timeout=15,vampire_path="bin"):
 
     return result
 
-def massacer(folder_path, mode=["-sa", "fmb"], timeout=15, vampire_path="bin", filenames=None,
+def massacer(folder_path, mode=["-sa", "fmb"], timeout=15, vampire_path=VAMPIRE_DIR, filenames=None,
              cleanup=True):
     """
     Runs Vampire on the .p files in the given folder, in file name order.

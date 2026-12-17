@@ -6,16 +6,16 @@ import shutil
 import logging
 import uuid
 
-import vampire_runs
+from inference import vampire_runs
 
 
-from vampire_call import (generate_tptp_files, massacer, generate_svg_glyph, discourse_checks,
+from inference.vampire_call import (VAMPIRE_DIR, generate_tptp_files, massacer, generate_svg_glyph, discourse_checks,
                           informativity_needed, CONSISTENCY_CHECKS, INFORMATIVITY_CHECKS,
                           comment_line, CHECK_ROLES, translate_prolog_axioms, grammar_type_lines,
                           grammar_axiom_lines, wrap_hyphenated_words)
-from vampire_models import VampireResponse, Context, Check
-from vampire_redis_calls import merge_and_save_last_session, load_vampire_progress, save_vampire_progress
-from logging_config import session_log_file
+from inference.vampire_models import VampireResponse, Context, Check
+from inference.vampire_redis_calls import merge_and_save_last_session, load_vampire_progress, save_vampire_progress
+from inference.logging_config import session_log_file
 
 # Level and handlers are configured once in logging_config, from the entrypoint.
 logger = logging.getLogger(__name__)
@@ -210,7 +210,7 @@ def _run_files(names, files, vampire_mode, max_duration, output_folder, fallback
     def run(mode, selected):
         if not selected:
             return []
-        found = massacer(output_folder, mode=mode, timeout=max_duration, vampire_path="bin",
+        found = massacer(output_folder, mode=mode, timeout=max_duration, vampire_path=VAMPIRE_DIR,
                          filenames=[f"sem_{name}.p" for name in selected], cleanup=False)
         # A cancel kills the running process; what it left behind is not a verdict and must
         # not be recorded as one.
@@ -269,7 +269,7 @@ def _retry_undecided_with_casc(results, files, max_duration, output_folder):
         with open(os.path.join(retry_folder, filename), "w") as file:
             file.write(files[filename])
     retried = {result.get("Filename"): result
-               for result in massacer(retry_folder, mode=CASC, timeout=max_duration, vampire_path="bin",
+               for result in massacer(retry_folder, mode=CASC, timeout=max_duration, vampire_path=VAMPIRE_DIR,
                                       filenames=undecided, cleanup=False)}
     if not KEEP_TPTP_FILES:
         for filename in undecided:

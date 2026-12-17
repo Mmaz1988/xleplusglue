@@ -1,5 +1,6 @@
-# Use a slimmer Python base image
-FROM python:3.9-slim
+# The Vampire service (:8082). Versions: versions.env.
+ARG PYTHON_VERSION=3.13.18
+FROM python:${PYTHON_VERSION}-slim-trixie
 
 EXPOSE 8082
 
@@ -15,6 +16,8 @@ RUN apt-get update && \
     swi-prolog && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+ARG SWIPL_VERSION=9.2.9
+RUN swipl --version | grep -F " ${SWIPL_VERSION} "
 
 # Set the working directory
 WORKDIR /vampire
@@ -45,24 +48,19 @@ RUN mkdir -p /vampire/bin && \
 
 # The Python libraries before the code: a code change then rebuilds only the COPY layers below
 # instead of reinstalling every requirement.
-COPY inference/requirements.txt /vampire/
-RUN pip install --no-cache-dir -r requirements.txt
+COPY pyproject.toml constraints.txt ./
+RUN python -c 'import tomllib; p = tomllib.load(open("pyproject.toml", "rb"))["project"]; print(*p["dependencies"], sep="\n")' \
+      > /tmp/requirements.txt && \
+    pip install --no-cache-dir -c constraints.txt -r /tmp/requirements.txt
 
-# Copy the inference Python script and related files
-COPY inference/run_vampire.py /vampire/
-COPY inference/vampire_call.py /vampire/
-COPY inference/vampire_models.py /vampire/
-COPY inference/vampire_endpoints.py /vampire/
-COPY inference/vampire_redis_calls.py /vampire/
-COPY inference/vampire_runs.py /vampire/
-COPY inference/logging_config.py /vampire/
-# gzip both ways, and /health; shared with the storage image (Redis/ is copied whole there).
-COPY Redis/http_compression.py Redis/service_info.py /vampire/
+# The service, and Redis/ for the modules it shares with the storage API.
+COPY inference/*.py inference/
+COPY Redis/*.py Redis/
 
 # copy boxer files to vampire
 COPY BB-DRT/boxer /vampire/boxer
 
-# When the code was built, for /health (service_info.py).
-RUN date -u "+%Y-%m-%d %H:%M UTC" > /vampire/build.txt
+# When the code was built, for /health (Redis/service_info.py).
+RUN date -u "+%Y-%m-%d %H:%M UTC" > Redis/build.txt
 
-CMD ["uvicorn", "vampire_endpoints:app", "--host", "0.0.0.0", "--port", "8082"]
+CMD ["uvicorn", "inference.vampire_endpoints:app", "--host", "0.0.0.0", "--port", "8082"]

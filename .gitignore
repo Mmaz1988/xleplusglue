@@ -78,3 +78,5 @@ docs/*
 /.grammar_sync/
 # Built by app/build.sh
 /app/target/
+/build/
+*.egg-info/

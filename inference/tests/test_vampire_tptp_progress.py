@@ -18,13 +18,11 @@ no service needs to be up:
 import os
 import sys
 
-_INFERENCE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.dirname(_INFERENCE))  # the repo root, for Redis.http_compression in a checkout
-sys.path.insert(0, _INFERENCE)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # the repo root
 
-import run_vampire  # noqa: E402
-from vampire_models import VampireMultipleRequest  # noqa: E402
-from vampire_call import DiscourseVerdict  # noqa: E402
+from inference import run_vampire  # noqa: E402
+from inference.vampire_models import VampireMultipleRequest  # noqa: E402
+from inference.vampire_call import DiscourseVerdict  # noqa: E402
 
 
 def check(condition, message):
@@ -253,7 +251,7 @@ def test_a_cancelled_run_saves_the_branches_of_its_unfinished_item():
 
 def test_empty_batch_is_rejected_by_the_endpoint():
     from fastapi.testclient import TestClient
-    import vampire_endpoints
+    from inference import vampire_endpoints
 
     client = TestClient(vampire_endpoints.app)
     response = client.post("/vampire_multiple_request", json={
@@ -266,7 +264,7 @@ def test_a_bundle_vampire_cannot_read_is_rejected_by_both_endpoints():
     """Entries are camelCase with their checks under `checks` (clean-up C11): a snake_case
     spelling or flat checks used to be read as well, so neither shape can come back silently."""
     from fastapi.testclient import TestClient
-    import vampire_endpoints
+    from inference import vampire_endpoints
 
     client = TestClient(vampire_endpoints.app)
     checks = {"info_pos_check": {"tptp": "$true"}}
@@ -287,7 +285,7 @@ def main():
         test()
     print(f"\n{len(tests)} test(s) passed.")
 
-from script_tests import as_test_case  # noqa: E402
+from inference.tests.script_tests import as_test_case  # noqa: E402
 
 ScriptTests = as_test_case(globals())
 
