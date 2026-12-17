@@ -10,7 +10,8 @@ cd "$(dirname "$0")"
 mkdir -p models
 
 # Step 2: Download English model zip file if not already downloaded
-EN_MODEL_URL="https://huggingface.co/stanfordnlp/stanza-en/resolve/main/models/default.zip"
+# The release that the pinned Stanza (1.10.1) reads: later ones have other file names.
+EN_MODEL_URL="https://huggingface.co/stanfordnlp/stanza-en/resolve/v1.10.0/models/default.zip"
 EN_MODEL_ZIP="models/default.zip"
 
 if [ ! -f "$EN_MODEL_ZIP" ]; then

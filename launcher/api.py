@@ -4,12 +4,15 @@
     GET  log?name=  the end of a log
     PUT  settings   saved for the next start
     POST quit
+    POST install?name=, remove?name=    an optional component; `state` shows how far it is
+    POST cancel     the installation that is going on
 
 The launcher starts and stops programs, so only its own client may ask: client.py checks the address
 asked for (Host), where the page is from (Origin) and a token that is new at every start.
 """
 import os
 
+from launcher.components import Refused
 from launcher.settings import JAVA_MEMORY_MB, LOG_LEVELS, InvalidSettings
 
 LOG_BYTES = 100_000
@@ -27,9 +30,10 @@ def folder_size(folder):
 
 
 class LauncherApi:
-    def __init__(self, supervisor, settings):
+    def __init__(self, supervisor, settings, components):
         self.supervisor = supervisor
         self.settings = settings
+        self.components = components
 
     def answer(self, method, path, query, body):
         """(HTTP status, JSON)"""
@@ -45,6 +49,15 @@ class LauncherApi:
             except OSError as error:
                 return 500, {"message": f"The settings could not be saved: {error}"}
             return 200, self._state()
+        if method == "POST" and path in ("install", "remove"):
+            try:
+                getattr(self.components, path)(query.get("name", ""))
+            except Refused as error:
+                return 409, {"message": str(error)}
+            return 202, self._state()
+        if (method, path) == ("POST", "cancel"):
+            self.components.cancel()
+            return 202, self._state()
         if (method, path) == ("POST", "quit"):
             self.supervisor.stopping.set()
             return 202, {}
@@ -54,6 +67,7 @@ class LauncherApi:
         data = self.supervisor.data
         return {
             "programs": self.supervisor.states(),
+            "components": self.components.states(),
             "settings": self.settings.saved,
             "applied": self.settings.applied,
             "choices": {"logLevel": LOG_LEVELS, "javaMemoryMb": JAVA_MEMORY_MB},

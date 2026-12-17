@@ -12,6 +12,7 @@ from pathlib import Path
 from launcher import programs, services
 from launcher.api import LauncherApi
 from launcher.client import ClientServer
+from launcher.components import NAMES, Components, load_lock
 from launcher.settings import InvalidSettings, Settings
 from launcher.shell_path import complete_path
 from launcher.supervisor import AlreadyRunning, Supervisor, choose_ports
@@ -67,16 +68,21 @@ def main():
     for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(name, quit_)
 
-    client = None
+    client = components = None
     try:
         ports = choose_ports({**services.PORTS, **settings.ports})
         services.prepare_data_folder(installed, data)
         supervisor.groups = services.processes(installed, data, ports, path, settings.applied,
                                                arguments.xle or settings.xle)
         print(f"Starting XLE+Glue. Data and logs: {data}", flush=True)
+
+        def start_component(name):
+            supervisor.add(services.component(name, installed, ports, path, settings.applied,
+                                              components.package_paths(name), components.model_folder(name)))
+        components = Components(data, load_lock(), started=start_component, stopping=supervisor.remove)
         client = ClientServer(installed.client, ports["client"],
                               {name: services.url(ports, name) for name in ports if name != "client"},
-                              LauncherApi(supervisor, settings))
+                              LauncherApi(supervisor, settings, components))
         client.start()
         supervisor.announce(client.address)
         # Opened when everything answers, but also when something does not: the client shows what.
@@ -91,11 +97,17 @@ def main():
             print("Everything runs. Ctrl-C stops it.", flush=True)
         elif not supervisor.stopping.is_set():
             print(f"Runs without {', '.join(supervisor.failed)}. Ctrl-C stops it.", flush=True)
+        # After the rest, which does not need them.
+        for name in NAMES:
+            if components.installed(name):
+                threading.Thread(target=start_component, args=(name,), daemon=True).start()
         while not supervisor.stopping.wait(1):
             supervisor.check()
     finally:
         print("Stopping.", flush=True)
         started = time.monotonic()
+        if components:
+            components.close()
         supervisor.stop()
         if client:
             client.stop()

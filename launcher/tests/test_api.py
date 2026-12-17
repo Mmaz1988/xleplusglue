@@ -9,6 +9,7 @@ from pathlib import Path
 from launcher import programs, services
 from launcher.api import LauncherApi
 from launcher.client import ClientServer
+from launcher.components import Components
 from launcher.settings import DEFAULTS, InvalidSettings, Settings
 from launcher.shell_path import complete_path, shell_path
 from launcher.supervisor import Supervisor
@@ -30,7 +31,7 @@ class ApiTest(DataFolderTest):
         process = services.Process("storage", [], {"storage": "http://127.0.0.1:1"})
         self.supervisor = Supervisor(self.data, [[process]])
         self.port = free_port()
-        self.server = ClientServer(self.data, self.port, {}, LauncherApi(self.supervisor, Settings(self.data)))
+        self.server = ClientServer(self.data, self.port, {}, LauncherApi(self.supervisor, Settings(self.data), Components(self.data, None)))
         self.server.start()
         self.addCleanup(self.server.stop)
         self.token = self.ask("GET", "/config.json")[1]["launcher"]["token"]

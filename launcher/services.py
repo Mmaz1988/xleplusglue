@@ -9,13 +9,13 @@ HOST = "127.0.0.1"  # this machine only
 # Not those of Docker and IntelliJ (8080-8085), so that an installation runs beside them. Below the
 # ranges from which systems hand out ports by themselves.
 PORTS = {"client": 18000, "liger": 18080, "gswb": 18081, "vampire": 18082, "storage": 18083,
-         # Optional downloads, to come: nothing answers there yet. Named all the same, or the client and
-         # LiGER would ask ports 8084 and 8085, where a development LM and Stanza may be.
+         # The optional components. Named also when they are not installed, or the client and LiGER
+         # would ask ports 8084 and 8085, where a development LM and Stanza may be.
          "lm": 18084, "stanza": 18085}
 
 # Variables of the services that must not come from the shell the launcher was started in.
 OWN_VARIABLES = ("REDIS_API_URL", "GRAMMAR_STORE_URL", "LIGER_API_URL", "LIGER_URL", "STANZA_URL",
-                 "LIGER_GRAMMAR", "LIGER_NAME", "LOG_DIR", "JAVA_TOOL_OPTIONS", "PYTHONHOME")
+                 "LIGER_GRAMMAR", "LIGER_NAME", "HF_HOME", "LM_MODEL", "LM_RANK_METHOD", "STANZA_MODELS_DIR", "LOG_DIR", "JAVA_TOOL_OPTIONS", "PYTHONHOME")
 
 
 @dataclass
@@ -43,16 +43,35 @@ def base_environment(programs, path, settings, xle=None):
     return env
 
 
+def _python(programs, ports, env, name, module, **variables):
+    return Process(name, [programs.python, "-m", "uvicorn", module, "--host", HOST, "--port", str(ports[name]),
+                          # A running request, such as a long Vampire batch, does not hold up quitting.
+                          "--timeout-graceful-shutdown", "3"],
+                   {name: url(ports, name)}, {**env, **variables})
+
+
+def component(name, programs, ports, path, settings, package_paths, model_folder):
+    """The service of an optional component (components.py): "lm" or "stanza"."""
+    env = base_environment(programs, path, settings)
+    env["PYTHONPATH"] = os.pathsep.join(map(str, [programs.python_path, *package_paths]))
+    if name == "lm":
+        return _python(programs, ports, env, name, "lm.lm_endpoints:app",
+                       HF_HOME=str(model_folder),
+                       HF_HUB_OFFLINE="1",  # the model is there; or it would look for a newer one
+                       LM_MODEL="FacebookAI/roberta-large",
+                       LIGER_URL=url(ports, "liger"))
+    # In a checkout the package `ud` is the folder Stanza (pyproject.toml).
+    package = "ud" if (programs.python_path / "ud").is_dir() else "Stanza"
+    return _python(programs, ports, env, name, f"{package}.main:app", STANZA_MODELS_DIR=str(model_folder))
+
+
 def processes(programs, data, ports, path, settings, xle=None):
     """In groups: each group is started when the one before it answers. `path`: the PATH, with XLE on it;
     `settings`: launcher/settings.py, with every DEFAULTS entry."""
     env = base_environment(programs, path, settings, xle)
 
     def python(name, module, **variables):
-        return Process(name, [programs.python, "-m", "uvicorn", module, "--host", HOST, "--port", str(ports[name]),
-                              # A running request, such as a long Vampire batch, does not hold up quitting.
-                              "--timeout-graceful-shutdown", "3"],
-                       {name: url(ports, name)}, {**env, **variables})
+        return _python(programs, ports, env, name, module, **variables)
 
     storage = python("storage", "Redis.redis_endpoints:app", STORAGE_DB_PATH=str(data / "xleplusglue.sqlite3"))
     vampire = python("vampire", "inference.vampire_endpoints:app",

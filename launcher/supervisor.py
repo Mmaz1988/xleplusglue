@@ -72,6 +72,8 @@ class Supervisor:
         self.stopping = threading.Event()
         self._lock_file = None
         self._reaper = None
+        # Starting and stopping come from the main thread and, for the optional components, from theirs.
+        self._mutex = threading.RLock()
 
     # --- one launcher per data folder -------------------------------------------------------
 
@@ -111,16 +113,39 @@ class Supervisor:
         self._reaper = subprocess.Popen([sys.executable, "-I", REAPER], stdin=subprocess.PIPE,
                                         start_new_session=True, cwd="/", pass_fds=[self._lock_file.fileno()])
         for group in self.groups:
-            for process in group:
-                self._launch(process)
-            waits = [threading.Thread(target=self._wait_for, args=(process, seconds)) for process in group]
-            for wait in waits:
-                wait.start()
-            for wait in waits:
-                wait.join()
+            self._start_group(group, seconds)
             if self.stopping.is_set():
                 return False
         return not self.failed
+
+    def _start_group(self, group, seconds):
+        with self._mutex:
+            if self.stopping.is_set():
+                return
+            for process in group:
+                self._launch(process)
+        waits = [threading.Thread(target=self._wait_for, args=(process, seconds)) for process in group]
+        for wait in waits:
+            wait.start()
+        for wait in waits:
+            wait.join()
+
+    def add(self, process, seconds=START_SECONDS):
+        """Starts one more program beside those that run, and waits until it answers."""
+        with self._mutex:
+            self.groups = [*self.groups, [process]]
+        self._start_group([process], seconds)
+
+    def remove(self, name):
+        """Stops a program that was added."""
+        with self._mutex:
+            for group in self.groups:
+                if [process.name for process in group] == [name]:
+                    self._stop_group(group)
+                    self.groups = [other for other in self.groups if other is not group]
+                    break
+            self.failed.pop(name, None)
+            self.ready.discard(name)
 
     def log_path(self, name):
         return self.data / "logs" / f"{name}.log"
@@ -179,11 +204,12 @@ class Supervisor:
     def check(self):
         """Notices a process that ended by itself. It is reported and not started again: a run
         must not go on unnoticed with a service that has lost its state."""
-        for name, popen in list(self.running.items()):
-            if popen.poll() is not None:
-                self._end(name)
-                if name not in self.failed:
-                    self._fail(name, f"ended with code {popen.returncode}")
+        with self._mutex:
+            for name, popen in list(self.running.items()):
+                if popen.poll() is not None:
+                    self._end(name)
+                    if name not in self.failed:
+                        self._fail(name, f"ended with code {popen.returncode}")
 
     def _end(self, name):
         """After a process ended: also what it had started."""
@@ -200,21 +226,9 @@ class Supervisor:
     def stop(self):
         """In reverse order, so that the storage API is there until the others have ended."""
         self.stopping.set()
-        for group in reversed(self.groups):
-            popens = [self.running[process.name] for process in group if process.name in self.running]
-            # First only the services themselves: they end what they started.
-            for popen in popens:
-                popen.terminate()
-            deadline = time.monotonic() + reaper.STOP_SECONDS
-            for popen in popens:
-                try:
-                    popen.wait(max(0.1, deadline - time.monotonic()))
-                except subprocess.TimeoutExpired:
-                    popen.kill()
-                    popen.wait()
-            for process in group:
-                if process.name in self.running:
-                    self._end(process.name)
+        with self._mutex:
+            for group in reversed(self.groups):
+                self._stop_group(group)
         if self._reaper:
             self._reaper.stdin.close()
             self._reaper.wait()
@@ -222,6 +236,22 @@ class Supervisor:
         if self._lock_file:
             self._lock_file.close()
             self._lock_file = None
+
+    def _stop_group(self, group):
+        popens = [self.running[process.name] for process in group if process.name in self.running]
+        # First only the services themselves: they end what they started.
+        for popen in popens:
+            popen.terminate()
+        deadline = time.monotonic() + reaper.STOP_SECONDS
+        for popen in popens:
+            try:
+                popen.wait(max(0.1, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                popen.kill()
+                popen.wait()
+        for process in group:
+            if process.name in self.running:
+                self._end(process.name)
 
 
 def _holder(lock):
