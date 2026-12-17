@@ -90,6 +90,7 @@ def _expiry_loop(stop: threading.Event):
 def open_store():
     # Here rather than on the first request: a database that does not open stops the service.
     store_client().purge_expired()
+    grammar_store.ensure_a_store()
     threading.Thread(target=_expiry_loop, args=(_cleanup_stop,), daemon=True, name="expiry-purge").start()
 
 

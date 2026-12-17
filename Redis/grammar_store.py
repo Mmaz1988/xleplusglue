@@ -188,6 +188,15 @@ def _register_store(client, store):
         client.set(INDEX_KEY, json.dumps(sorted(names)))
 
 
+def ensure_a_store(client=None):
+    """An empty DEFAULT_STORE if there is no store at all, so that a new database has one to upload
+    grammars into: the client lists the stores and uploads to one of them."""
+    client = client or store_client()
+    with _WRITE_LOCK:
+        if not _load_json(client, INDEX_KEY):
+            _register_store(client, DEFAULT_STORE)
+
+
 def write_file(store, path, *, text=None, base64_data=None, base_sha256=None,
                updated_by="unknown", client=None):
     client = client or store_client()
@@ -317,6 +326,10 @@ def upload_folder(store, folder, files, *, base=None, overwrite=(), dry_run=True
     prefix = folder + "/"
     with _WRITE_LOCK:
         manifest = _load_manifest(client, store)
+        if not manifest["files"]:
+            # Never held a file (a deleted one leaves a tombstone): the base is of another database
+            # at the same address, such as an earlier installation, and says nothing about this one.
+            base, know_base = {}, False
         remote = {p: e["sha256"] for p, e in manifest["files"].items()
                   if p.startswith(prefix) and _live(e)}
         actions = []

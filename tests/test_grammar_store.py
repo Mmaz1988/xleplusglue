@@ -40,6 +40,19 @@ class GrammarStoreTest(unittest.TestCase):
         self.assertEqual(gs.list_stores(client=self.client)["stores"],
                          [{"store": "grammars", "revision": 1, "fileCount": 1}])
 
+    def test_a_new_database_gets_an_empty_store(self):
+        gs.ensure_a_store(client=self.client)
+        self.assertEqual(gs.list_stores(client=self.client)["stores"],
+                         [{"store": "grammars", "revision": 0, "fileCount": 0}])
+        self.write("a.lfg", "A")
+        self.assertEqual(gs.list_stores(client=self.client)["stores"],
+                         [{"store": "grammars", "revision": 1, "fileCount": 1}])
+
+    def test_a_database_with_a_store_of_another_name_gets_none(self):
+        self.write("a.lfg", "A", store="mine")
+        gs.ensure_a_store(client=self.client)
+        self.assertEqual(["mine"], [s["store"] for s in gs.list_stores(client=self.client)["stores"]])
+
     def test_create_over_existing_is_a_conflict(self):
         first = self.write("a.lfg", "A")
         with self.assertRaises(gs.GrammarStoreConflict) as caught:
@@ -243,6 +256,11 @@ class GrammarStoreUploadTest(unittest.TestCase):
         self.assertEqual(self.text("dev/g/lex.lfg"), "L")
         self.assertEqual(result["base"], {"dev/g/main.lfg.glue": sha256_of("M"),
                                           "dev/g/lex.lfg": sha256_of("L")})
+
+    def test_what_a_browser_uploaded_to_an_earlier_installation_is_no_conflict_in_a_new_one(self):
+        base = self.upload({"a.lfg": "A"})["base"]
+        self.client = TempStore()
+        self.assertEqual(self.actions(self.upload({"a.lfg": "A"}, base=base)), {"dev/g/a.lfg": "create"})
 
     def test_a_dry_run_writes_nothing(self):
         result = self.upload({"a.lfg": "A"}, dry_run=True)
