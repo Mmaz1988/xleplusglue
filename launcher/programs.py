@@ -12,6 +12,7 @@ class Programs:
     python_path: Path  # the folder with the packages Redis and inference
     jar: Path
     vampire_dir: Path  # the folder with the `vampire` program
+    client: Path       # the built client, with index.html
     boxer: Path        # BB-DRT: lambdaDRT.pl and boxer/
     transfer: Path     # liger_resources/xle_glue_transfer
     python: str = sys.executable
@@ -29,6 +30,7 @@ class Programs:
             problems.append("SWI-Prolog was not found (swipl).")
         for path, advice in ((self.jar, "app/build.sh makes it"),
                              (self.vampire_dir / vampire, "app/fetch-vampire.sh downloads it"),
+                             (self.client / "index.html", None),
                              (self.boxer / "lambdaDRT.pl", None), (self.transfer, None)):
             if not path.exists():
                 problems.append(f"{path} is missing{f': {advice}' if advice else ''}.")
@@ -41,6 +43,7 @@ def from_checkout(root=None):
         python_path=root,
         jar=root / "app" / "target" / "xleplusglue.jar",
         vampire_dir=root / "build" / "runtime" / "vampire",
+        client=root / "frontend" / "xleplusglue-client",
         boxer=root / "BB-DRT",
         transfer=root / "liger_resources" / "xle_glue_transfer",
     )

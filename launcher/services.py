@@ -8,7 +8,10 @@ HOST = "127.0.0.1"  # this machine only
 
 # Not those of Docker and IntelliJ (8080-8085), so that an installation runs beside them. Below the
 # ranges from which systems hand out ports by themselves.
-PORTS = {"liger": 18080, "gswb": 18081, "vampire": 18082, "storage": 18083}
+PORTS = {"client": 18000, "liger": 18080, "gswb": 18081, "vampire": 18082, "storage": 18083,
+         # Optional downloads, to come: nothing answers there yet. Named all the same, or the client and
+         # LiGER would ask ports 8084 and 8085, where a development LM and Stanza may be.
+         "lm": 18084, "stanza": 18085}
 
 JAVA_MEMORY = "1536m"
 
@@ -65,9 +68,7 @@ def processes(programs, data, ports, xle=None, java_memory=JAVA_MEMORY):
                     "LIGER_API_URL": url(ports, "liger"),
                     "GRAMMAR_STORE_URL": url(ports, "storage"),
                     "REDIS_API_URL": url(ports, "storage"),
-                    # Nothing answers there yet (Stanza is an optional download, to come); without this
-                    # LiGER would ask port 8085, which may be a development Stanza.
-                    "STANZA_URL": f"http://{HOST}:18085"})
+                    "STANZA_URL": url(ports, "stanza")})
     return [[storage], [java, vampire]]
 
 

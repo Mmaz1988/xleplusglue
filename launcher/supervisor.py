@@ -20,7 +20,9 @@ KEPT_LOGS = 3
 
 
 class AlreadyRunning(RuntimeError):
-    pass
+    def __init__(self, data, pid, address):
+        super().__init__(f"XLE+Glue already runs on {data}" + (f" (process {pid})." if pid else "."))
+        self.address = address  # of its client, or None while it is starting
 
 
 def is_free(port):
@@ -83,17 +85,19 @@ class Supervisor:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except OSError:
-                lock.seek(0)
-                pid = lock.read().strip()
+                pid, address = _holder(lock)
                 if _is_running(pid) or time.monotonic() > deadline:
                     lock.close()
-                    raise AlreadyRunning(f"XLE+Glue already runs on {self.data}"
-                                         + (f" (process {pid})." if pid else "."))
+                    raise AlreadyRunning(self.data, pid, address)
                 time.sleep(0.2)
-        lock.truncate(0)
-        lock.write(str(os.getpid()))
-        lock.flush()
         self._lock_file = lock
+        self.announce(None)
+
+    def announce(self, address):
+        """Notes in the lock file who holds it and where its client is, for a second start."""
+        self._lock_file.truncate(0)
+        self._lock_file.write(json.dumps({"pid": os.getpid(), "address": address}))
+        self._lock_file.flush()
 
     # --- start ------------------------------------------------------------------------------
 
@@ -208,11 +212,20 @@ class Supervisor:
             self._lock_file = None
 
 
+def _holder(lock):
+    lock.seek(0)
+    try:
+        holder = json.loads(lock.read())
+        return holder["pid"], holder["address"]
+    except (ValueError, KeyError, TypeError):  # just being written
+        return None, None
+
+
 def _is_running(pid):
     try:
         os.kill(int(pid), 0)
         return True
-    except (ValueError, OSError):
+    except (TypeError, OSError):
         return False
 
 

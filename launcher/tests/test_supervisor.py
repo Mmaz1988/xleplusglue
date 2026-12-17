@@ -112,9 +112,15 @@ class SupervisorTest(unittest.TestCase):
         self.assertIn("missing", supervisor.failed)
 
     def test_one_launcher_per_data_folder(self):
-        self.supervisor().lock()
-        with self.assertRaises(AlreadyRunning):
+        first = self.supervisor()
+        first.lock()
+        with self.assertRaises(AlreadyRunning) as starting:
             self.supervisor().lock()
+        self.assertIsNone(starting.exception.address)
+        first.announce("http://127.0.0.1:1")
+        with self.assertRaises(AlreadyRunning) as running_:
+            self.supervisor().lock()
+        self.assertEqual("http://127.0.0.1:1", running_.exception.address)
 
     def test_a_killed_launcher_takes_everything_with_it(self):
         pids_file = self.data / "a.pids"
