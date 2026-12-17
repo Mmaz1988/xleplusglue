@@ -1,7 +1,7 @@
 """python3 -m launcher --data <folder>: runs XLE+Glue until Ctrl-C and opens it in the browser. A second
 start opens the one that runs."""
 import argparse
-import json
+import os
 import signal
 import sys
 import threading
@@ -10,7 +10,10 @@ import webbrowser
 from pathlib import Path
 
 from launcher import programs, services
+from launcher.api import LauncherApi
 from launcher.client import ClientServer
+from launcher.settings import InvalidSettings, Settings
+from launcher.shell_path import complete_path
 from launcher.supervisor import AlreadyRunning, Supervisor, choose_ports
 
 if sys.platform == "darwin":
@@ -20,20 +23,6 @@ else:
 
 
 OPEN_SECONDS = 15
-
-
-def load_settings(data):
-    """settings.json: {"xle": folder, "ports": {service: port}}; both optional."""
-    path = data / "settings.json"
-    try:
-        settings = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(settings, dict):
-            raise ValueError("not an object")
-        return settings
-    except FileNotFoundError:
-        return {}
-    except ValueError as error:
-        sys.exit(f"{path} cannot be read: {error}")
 
 
 def show(address, only_print):
@@ -46,15 +35,19 @@ def main():
     parser = argparse.ArgumentParser(prog="launcher", description="Runs XLE+Glue without Docker.")
     parser.add_argument("--data", type=Path, default=DATA,
                         help=f"folder for the database, logs and settings (default: {DATA})")
-    parser.add_argument("--xle", help="XLE's folder, the one with bin/xle (default: settings.json, else LiGER looks)")
+    parser.add_argument("--xle", help="XLE's folder, the one with bin/xle (default: the xle a terminal finds)")
     parser.add_argument("--no-browser", action="store_true", help="only print the client's address")
     arguments = parser.parse_args()
     data = arguments.data.expanduser().resolve()
 
     installed = programs.from_checkout()
-    if problems := installed.missing():
+    path = complete_path(os.environ.get("PATH", ""))
+    if problems := installed.missing(path):
         sys.exit("\n".join(problems))
-    settings = load_settings(data)
+    try:
+        settings = Settings(data)
+    except InvalidSettings as error:
+        sys.exit(f"{data / 'settings.json'} cannot be used: {error}")
     supervisor = Supervisor(data, [], report=lambda line: print(line, flush=True))
     try:
         supervisor.lock()
@@ -73,12 +66,14 @@ def main():
 
     client = None
     try:
-        ports = choose_ports({**services.PORTS, **settings.get("ports", {})})
+        ports = choose_ports({**services.PORTS, **settings.ports})
         services.prepare_data_folder(installed, data)
-        supervisor.groups = services.processes(installed, data, ports, arguments.xle or settings.get("xle"))
+        supervisor.groups = services.processes(installed, data, ports, path, settings.applied,
+                                               arguments.xle or settings.xle)
         print(f"Starting XLE+Glue. Data and logs: {data}", flush=True)
         client = ClientServer(installed.client, ports["client"],
-                              {name: services.url(ports, name) for name in ports if name != "client"})
+                              {name: services.url(ports, name) for name in ports if name != "client"},
+                              LauncherApi(supervisor, settings))
         client.start()
         supervisor.announce(client.address)
         # Opened when everything answers, but also when something does not: the client shows what.

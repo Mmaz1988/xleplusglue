@@ -68,6 +68,7 @@ class Supervisor:
         self.report = report
         self.running = {}    # process name -> Popen
         self.failed = {}     # process name -> what happened
+        self.ready = set()   # process names whose services have all answered
         self.stopping = threading.Event()
         self._lock_file = None
         self._reaper = None
@@ -157,6 +158,17 @@ class Supervisor:
                 self.report(f"{service}: ready after {time.monotonic() - started:.1f} s, {address}"
                             + (f"\n    {answer['message']}" if answer.get("message") else ""))
             time.sleep(0.2)
+        if not waiting:
+            self.ready.add(process.name)
+
+    def states(self):
+        """Every program: {name, services, state: waiting|starting|running|failed, message}."""
+        def state(name):
+            if name in self.failed:
+                return "failed"
+            return "running" if name in self.ready else "starting" if name in self.running else "waiting"
+        return [{"name": process.name, "services": list(process.addresses), "state": state(process.name),
+                 "message": self.failed.get(process.name)} for group in self.groups for process in group]
 
     def _fail(self, name, what):
         self.failed[name] = what

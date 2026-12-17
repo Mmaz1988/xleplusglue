@@ -19,9 +19,10 @@ class Programs:
     java: str = "java"
     path: list = field(default_factory=list)  # folders to put in front of the PATH
 
-    def missing(self):
-        """A sentence for each thing that is not there. Not checked: XLE, which is optional."""
-        search = os.pathsep.join([*map(str, self.path), os.environ.get("PATH", "")])
+    def missing(self, path):
+        """A sentence for each thing that is not there, `path` being the PATH. Not checked: XLE, which is
+        optional."""
+        search = os.pathsep.join([*map(str, self.path), path])
         vampire = "vampire.exe" if os.name == "nt" else "vampire"
         problems = []
         if not shutil.which(self.java, path=search):

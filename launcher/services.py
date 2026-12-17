@@ -13,8 +13,6 @@ PORTS = {"client": 18000, "liger": 18080, "gswb": 18081, "vampire": 18082, "stor
          # LiGER would ask ports 8084 and 8085, where a development LM and Stanza may be.
          "lm": 18084, "stanza": 18085}
 
-JAVA_MEMORY = "1536m"
-
 # Variables of the services that must not come from the shell the launcher was started in.
 OWN_VARIABLES = ("REDIS_API_URL", "GRAMMAR_STORE_URL", "LIGER_API_URL", "LIGER_URL", "STANZA_URL",
                  "LIGER_GRAMMAR", "LIGER_NAME", "LOG_DIR", "JAVA_TOOL_OPTIONS", "PYTHONHOME")
@@ -32,20 +30,23 @@ def url(ports, service):
     return f"http://{HOST}:{ports[service]}"
 
 
-def base_environment(programs, xle=None):
+def base_environment(programs, path, settings, xle=None):
     env = {name: value for name, value in os.environ.items() if name not in OWN_VARIABLES}
-    env["PATH"] = os.pathsep.join([*map(str, programs.path), env.get("PATH", "")])
+    env["PATH"] = os.pathsep.join([*map(str, programs.path), path])
     env["PYTHONPATH"] = str(programs.python_path)
     env["PYTHONDONTWRITEBYTECODE"] = "1"  # the program folder may be read-only
     env["PYTHONUNBUFFERED"] = "1"
+    for variable in ("LOG_LEVEL", "LIGER_LOG_LEVEL", "GSWB_LOG_LEVEL"):
+        env[variable] = settings["logLevel"]
     if xle:
         env["XLEPATH"] = str(xle)
     return env
 
 
-def processes(programs, data, ports, xle=None, java_memory=JAVA_MEMORY):
-    """In groups: each group is started when the one before it answers."""
-    env = base_environment(programs, xle)
+def processes(programs, data, ports, path, settings, xle=None):
+    """In groups: each group is started when the one before it answers. `path`: the PATH, with XLE on it;
+    `settings`: launcher/settings.py, with every DEFAULTS entry."""
+    env = base_environment(programs, path, settings, xle)
 
     def python(name, module, **variables):
         return Process(name, [programs.python, "-m", "uvicorn", module, "--host", HOST, "--port", str(ports[name]),
@@ -58,9 +59,10 @@ def processes(programs, data, ports, xle=None, java_memory=JAVA_MEMORY):
                      REDIS_API_URL=url(ports, "storage"),
                      # Relative to the data folder: the path goes into a Prolog term, unquoted.
                      BOXER_PATH="gswb_resources/boxer",
-                     VAMPIRE_DIR=str(programs.vampire_dir))
+                     VAMPIRE_DIR=str(programs.vampire_dir),
+                     VAMPIRE_KEEP_TPTP=str(settings["keepProofFiles"]).lower())
     java = Process("liger-gswb",
-                   [programs.java, f"-Xmx{java_memory}", "-jar", str(programs.jar), f"--server.address={HOST}"],
+                   [programs.java, f"-Xmx{settings['javaMemoryMb']}m", "-jar", str(programs.jar), f"--server.address={HOST}"],
                    {name: url(ports, name) for name in ("liger", "gswb")},
                    {**env,
                     "LIGER_PORT": str(ports["liger"]),
