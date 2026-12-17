@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- LiGER's and GSWB's logging as one: a process has one logging setup, and this file comes before
+     theirs on the classpath. Keep in step with their logback-spring.xml. -->
+<configuration>
+    <!-- Before the include: Spring's default line format reads LOG_LEVEL_PATTERN. Adds the request
+         tag RequestIdFilter puts into the MDC (" [3fa91c /deduce]"); empty outside a request. -->
+    <property name="LOG_LEVEL_PATTERN" value="%5p%X{req:-}"/>
+    <include resource="org/springframework/boot/logging/logback/base.xml"/>
+
+    <!-- Raise with LIGER_LOG_LEVEL or GSWB_LOG_LEVEL=DEBUG (env var or -D). -->
+    <logger name="de.ukon.liger" level="${LIGER_LOG_LEVEL:-INFO}"/>
+    <logger name="webservice" level="${GSWB_LOG_LEVEL:-INFO}"/>
+    <logger name="prover" level="${GSWB_LOG_LEVEL:-INFO}"/>
+    <logger name="glueSemantics" level="${GSWB_LOG_LEVEL:-INFO}"/>
+    <logger name="main" level="${GSWB_LOG_LEVEL:-INFO}"/>
+    <logger name="utilities" level="${GSWB_LOG_LEVEL:-INFO}"/>
+
+    <logger name="javax.activation" level="WARN"/>
+    <logger name="javax.mail" level="WARN"/>
+    <logger name="javax.xml.bind" level="WARN"/>
+    <logger name="ch.qos.logback" level="WARN"/>
+    <logger name="com.codahale.metrics" level="WARN"/>
+    <logger name="com.ryantenney" level="WARN"/>
+    <logger name="com.sun.xml.internal.bind" level="WARN"/>
+    <logger name="com.zaxxer" level="WARN"/>
+    <logger name="io.undertow" level="WARN"/>
+    <logger name="org.apache" level="WARN"/>
+    <logger name="org.apache.catalina.startup.DigesterFactory" level="OFF"/>
+    <logger name="org.bson" level="WARN"/>
+    <logger name="org.hibernate.validator" level="WARN"/>
+    <logger name="org.hibernate" level="WARN"/>
+    <logger name="org.hibernate.ejb.HibernatePersistence" level="OFF"/>
+    <logger name="org.springframework" level="INFO"/>
+    <logger name="org.springframework.web" level="WARN"/>
+    <logger name="org.springframework.security" level="WARN"/>
+    <logger name="org.springframework.cache" level="WARN"/>
+    <logger name="org.springframework.messaging" level="WARN"/>
+    <logger name="org.springframework.security.web.FilterChainProxy" level="INFO"/>
+    <logger name="javax.management" level="WARN"/>
+    <logger name="javax.management.remote.rmi" level="INFO"/>
+    <logger name="org.springframework.jndi" level="INFO"/>
+    <logger name="jdk.event.security" level="WARN" />
+    <logger name="org.springframework.web.servlet.handler.AbstractHandlerExceptionResolver" level="OFF"/>
+    <logger name="org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver" level="OFF"/>
+
+    <contextListener class="ch.qos.logback.classic.jul.LevelChangePropagator">
+        <resetJUL>true</resetJUL>
+    </contextListener>
+
+    <!-- A log file: pass logging.file.name=<path>, double-dashed, as an argument. -->
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+
+</configuration>

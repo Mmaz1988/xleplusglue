@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- LiGER and GSWB in one program (docs/plans/INSTALLER_PLAN.md, Stage 5). Both come from the local
+     Maven repository, as GSWB's LFGxDRT does: app/build.sh installs them first. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <!-- This and the properties below: the same as in liger's and GSWB's pom.xml. -->
+        <version>3.5.16</version>
+        <relativePath/>
+    </parent>
+    <groupId>uni.kn.zymla</groupId>
+    <artifactId>xleplusglue</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <name>xleplusglue</name>
+
+    <properties>
+        <java.version>17</java.version>
+        <tomcat.version>10.1.63</tomcat.version>
+        <jackson-bom.version>2.21.10</jackson-bom.version>
+        <log4j2.version>2.26.1</log4j2.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>uni.kn.zymla</groupId>
+            <artifactId>liger</artifactId>
+            <version>20250303</version>
+            <classifier>plain</classifier>
+        </dependency>
+        <dependency>
+            <groupId>uni.kn.zymla</groupId>
+            <artifactId>GlueSemWorkbench</artifactId>
+            <version>1.0-SNAPSHOT</version>
+            <classifier>plain</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>xleplusglue</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>de.ukon.xleplusglue.Services</mainClass>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- The test starts a real LiGER: keep it away from a storage API that runs here. -->
+                    <environmentVariables>
+                        <GRAMMAR_STORE_URL>http://localhost:1</GRAMMAR_STORE_URL>
+                        <REDIS_API_URL>http://localhost:1</REDIS_API_URL>
+                        <LIGER_NAME>app-test</LIGER_NAME>
+                        <LIGER_PORT>18480</LIGER_PORT>
+                        <GSWB_PORT>18481</GSWB_PORT>
+                        <LIGER_API_URL>http://localhost:18480</LIGER_API_URL>
+                    </environmentVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

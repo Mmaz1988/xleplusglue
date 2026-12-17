@@ -76,3 +76,5 @@ docs/*
 
 # grammar store sync state (tools/grammar_sync.py), per checkout
 /.grammar_sync/
+# Built by app/build.sh
+/app/target/
