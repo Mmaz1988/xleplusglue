@@ -4,10 +4,10 @@
 #   tests/bank_check/scratch_stack.sh start   # compile both repos, start both, wait until they serve
 #   tests/bank_check/scratch_stack.sh stop
 #
-# The scratch LiGER runs in a working directory of its own ($STACK_DIR/liger-cwd) with its own
-# liger_resources/xle_paths.txt; every other resource is a symlink into ../liger/liger_resources.
-# So /change_grammar on :8090 never rewrites the grammar path of the LiGER you run from IntelliJ
-# on :8080. GSWB gets REDIS_API_URL=http://localhost:1, so nothing reaches the real Redis.
+# The scratch LiGER runs in a working directory of its own ($STACK_DIR/liger-cwd); its resources
+# are symlinks into ../liger/liger_resources. What it has loaded is kept in the storage API under
+# its own name (LIGER_NAME=bank-check), so it never replaces the grammar of the LiGER you run from
+# IntelliJ on :8080. XLE is found as LiGER finds it (XLEPATH, else the usual folders, else PATH). GSWB gets REDIS_API_URL=http://localhost:1, so nothing reaches the real Redis.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -57,15 +57,15 @@ start() {
   ln -s "$XPG/grammars" "$cwd/grammars"
   for entry in "$LIGER_REPO"/liger_resources/*; do
     name="$(basename "$entry")"
-    case "$name" in xle_paths.txt|tmp) ;; *) ln -s "$entry" "$cwd/liger_resources/$name" ;; esac
+    case "$name" in xle_paths.txt|tmp) ;;  # xle_paths.txt: no longer read
+      *) ln -s "$entry" "$cwd/liger_resources/$name" ;; esac
   done
-  cp "$LIGER_REPO/liger_resources/xle_paths.txt" "$cwd/liger_resources/xle_paths.txt"
 
   local lcp gcp
   lcp="$(classpath "$LIGER_REPO" "$STACK_DIR/liger.cp")"
   gcp="$(classpath "$GSWB_REPO" "$STACK_DIR/gswb.cp")"
   # exec: the subshell becomes java, so no shell lingers holding the caller's stdout open.
-  (cd "$cwd" && exec java -cp "$lcp" de.ukon.liger.main.DbaMain -web --server.port=$LIGER_PORT) \
+  (cd "$cwd" && exec env LIGER_NAME=bank-check java -cp "$lcp" de.ukon.liger.main.DbaMain -web --server.port=$LIGER_PORT) \
       > "$STACK_DIR/liger.log" 2>&1 < /dev/null &
   (cd "$GSWB_REPO" && exec env LIGER_API_URL="http://localhost:$LIGER_PORT" REDIS_API_URL="http://localhost:1" \
       java -cp "$gcp" webservice.WebApplication --server.port=$GSWB_PORT) \

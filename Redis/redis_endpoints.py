@@ -11,6 +11,7 @@ from Redis.grammar_paths import InvalidGrammarPath
 from Redis.grammar_store import GrammarStoreConflict, InvalidStoreName, SnapshotGone
 from Redis.http_compression import add_compression
 from Redis.kv_store import store_client
+from Redis.liger_state import InvalidLigerName, load_liger_state, save_liger_state
 from Redis.redis_store import (
     UnsupportedSchemaVersion,
     clear_chat_document,
@@ -363,6 +364,23 @@ def delete_gswb_batch_session(session_key: str):
         return clear_gswb_batch_session(session_key)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/liger_state/{name}")
+def get_liger_state(name: str):
+    """`state` is null before LiGER's first load, so a 404 can only mean an API without this route."""
+    try:
+        return {"state": load_liger_state(name)}
+    except InvalidLigerName as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.put("/liger_state/{name}")
+def put_liger_state(name: str, payload: dict):
+    try:
+        return {"state": save_liger_state(name, payload)}
+    except InvalidLigerName as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 # --- Grammar store (docs/plans/GRAMMAR_STORE_PLAN.md) -------------------------------------

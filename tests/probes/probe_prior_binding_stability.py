@@ -16,8 +16,8 @@ one of Q's PCDRS readings. Reported per turn:
   covered    how many of Q's PCDRS readings some R reproduces
 
 Run from the repo root against scratch services (LIGER_URL/GSWB_URL, default :8090/:8091). It
-does not select a grammar: a fresh LiGER reads the current grammar from xle_paths.txt, which
-must be the lfgxdrt inference grammar.
+does not select a grammar: that LiGER must have the lfgxdrt inference grammar loaded (its /health
+names the grammar it has).
 """
 import os
 import re
